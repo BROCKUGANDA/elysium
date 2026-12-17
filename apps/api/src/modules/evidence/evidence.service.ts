@@ -5,7 +5,7 @@ import { desc, eq } from 'drizzle-orm';
 import { verifyEvidencePackage, type EvidencePackageV1 } from '@elysium/evidence';
 import { loadConfig } from '../../config.js';
 import { getDb } from '../../db/client.js';
-import { evidencePackages, type EvidencePackageRow } from '../../db/schema.js';
+import { evidencePackages, settlementRecords, type EvidencePackageRow } from '../../db/schema.js';
 import { ElysiumHttpException } from '../../common/http.js';
 
 @Injectable()
@@ -76,6 +76,10 @@ export class EvidenceService {
    */
   async verifyStored(hash: string) {
     const row = await this.getByHash(hash);
-    return verifyEvidencePackage(row.package);
+    const settlement = (await getDb().select().from(settlementRecords).where(eq(settlementRecords.competitionId, row.competitionId)).limit(1))[0];
+    return verifyEvidencePackage(
+      row.package,
+      settlement ? { evidenceHash: settlement.evidenceHash, merkleRoot: settlement.merkleRoot } : undefined,
+    );
   }
 }

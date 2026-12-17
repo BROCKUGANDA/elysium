@@ -1,0 +1,121 @@
+name: elysium
+
+services:
+  elysium-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: elysium
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: elysium
+    volumes:
+      - elysium-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U elysium -d elysium']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  elysium-redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    restart: unless-stopped
+
+  elysium-anvil:
+    image: ghcr.io/foundry-rs/foundry:latest
+    entrypoint: ['anvil']
+    command: ['--host', '0.0.0.0', '--port', '8545', '--chain-id', '31337', '--silent', '--state', '/data/state.json', '--state-interval', '10']
+    volumes:
+      - elysium-anvil:/data
+    restart: unless-stopped
+
+  elysium-migrate:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    env_file: .env
+    volumes:
+      - /opt/elysium:/app
+    command: ['node', 'apps/api/dist/db/migrate.js']
+    depends_on:
+      elysium-db:
+        condition: service_healthy
+    restart: 'no'
+
+  elysium-deploy:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    env_file: .env
+    volumes:
+      - /opt/elysium:/app
+      - elysium-deployments:/app/deployments
+    command: ['sh', '-c', './node_modules/.bin/tsx scripts/chain-local.ts']
+    depends_on:
+      elysium-anvil:
+        condition: service_started
+      elysium-migrate:
+        condition: service_completed_successfully
+    restart: 'no'
+
+  elysium-api:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    env_file: .env
+    volumes:
+      - /opt/elysium:/app
+      - elysium-deployments:/app/deployments
+    command: ['node', 'apps/api/dist/main.js']
+    depends_on:
+      elysium-deploy:
+        condition: service_completed_successfully
+      elysium-db:
+        condition: service_healthy
+      elysium-redis:
+        condition: service_started
+    networks:
+      - default
+      - portfolio
+    restart: unless-stopped
+
+  elysium-worker:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    env_file: .env
+    volumes:
+      - /opt/elysium:/app
+      - elysium-deployments:/app/deployments
+    command: ['node', 'apps/worker/dist/main.js']
+    depends_on:
+      elysium-deploy:
+        condition: service_completed_successfully
+      elysium-db:
+        condition: service_healthy
+      elysium-redis:
+        condition: service_started
+    networks:
+      - default
+      - portfolio
+    restart: unless-stopped
+
+  elysium-web:
+    image: node:22-bookworm-slim
+    working_dir: /app
+    env_file: .env
+    volumes:
+      - /opt/elysium:/app
+    command: ['sh', '-c', 'cd apps/web && ./node_modules/.bin/next start -p 3000 -H 0.0.0.0']
+    depends_on:
+      - elysium-api
+    networks:
+      - default
+      - portfolio
+    restart: unless-stopped
+
+networks:
+  portfolio:
+    external: true
+    name: portfolio_portfolio
+
+volumes:
+  elysium-db:
+  elysium-anvil:
+  elysium-deployments:

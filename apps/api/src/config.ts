@@ -21,6 +21,7 @@ export interface AppConfig {
   chainId: number;
   rpcUrl: string;
   fallbackRpcs: string[];
+  chainLogRange: number;
   explorerUrl: string;
   hypercoreEvidenceUrl: string;
   hypercoreMarketUrl: string;
@@ -159,6 +160,7 @@ export function loadConfig(): AppConfig {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
+    chainLogRange: Math.max(1, Math.min(100_000, Number(env('CHAIN_LOG_RANGE', '2000')) || 2000)),
     explorerUrl: env('ELYSIUM_EXPLORER_URL') || defaults.explorerUrl,
     hypercoreEvidenceUrl: env('HYPERCORE_EVIDENCE_URL', chainEnv === 'local' ? 'https://api.hyperliquid-testnet.xyz/info' : 'https://api.hyperliquid-testnet.xyz/info'),
     hypercoreMarketUrl: env('HYPERCORE_MARKET_URL', 'https://api.hyperliquid.xyz/info'),

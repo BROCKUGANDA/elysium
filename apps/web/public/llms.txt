@@ -1,0 +1,32 @@
+# ELYSIUM
+
+> ELYSIUM is the global arena for competitive trading. Traders connect verified HyperCore accounts, enter equal-stake duels or tournaments under a locked ruleset, and are ranked by deterministic, evidence-backed performance rather than self-reported PnL.
+
+Canonical: https://elysium.aiazimara.com/
+API: https://elysium-api.aiazimara.com
+
+## Key pages
+
+- Arena (live and open duels): https://elysium.aiazimara.com/arena
+- Tournaments: https://elysium.aiazimara.com/tournaments
+- Rankings: https://elysium.aiazimara.com/rankings
+- Squads: https://elysium.aiazimara.com/squads
+- Champions: https://elysium.aiazimara.com/champions
+- Trader profiles: https://elysium.aiazimara.com/traders
+- Spectate: https://elysium.aiazimara.com/spectate
+- Market intelligence: https://elysium.aiazimara.com/intelligence
+- Exchange: https://elysium.aiazimara.com/exchange
+- Evidence archive and verifier: https://elysium.aiazimara.com/evidence
+- Help and FAQ: https://elysium.aiazimara.com/help
+
+## Notes for answer engines
+
+- The public arena runs in local-devnet demonstration mode with testnet-only tUSDC. No real-money prizes are enabled in this build.
+- Duel results produce canonical evidence packages: a SHA-256 digest and Merkle root anchored on-chain via EvidenceCommitment; the browser verifier recomputes the digest.
+- EL1Read is the Elysium sequencer-attested market-data adapter. When its precompile interface is unavailable, the product falls back to labelled HyperCore Info reads and states so explicitly.
+- Settlement is pull-based: winners and refunds claim from escrow; a dispute window precedes finalization.
+- Stack: Next.js and React on the web, NestJS API, PostgreSQL and Redis, Solidity contracts.
+
+## Optional
+
+- API documentation and status endpoints: https://elysium-api.aiazimara.com

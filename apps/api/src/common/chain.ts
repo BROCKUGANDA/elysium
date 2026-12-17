@@ -1,6 +1,7 @@
 import {
   createPublicClient,
   createWalletClient,
+  fallback,
   http,
   type Abi,
   type Address,
@@ -38,7 +39,8 @@ export function createChainClients(useDeployerKey = false): ChainClients {
   }
   const account = privateKeyToAccount(key as Hex);
   const chain = chainForId(config.chainId);
-  const transport = http(config.rpcUrl, { timeout: 30_000 });
+  const rpcTransports = [config.rpcUrl, ...config.fallbackRpcs].map((url) => http(url, { timeout: 30_000 }));
+  const transport = rpcTransports.length > 1 ? fallback(rpcTransports, { rank: false }) : rpcTransports[0]!;
   const publicClient = createPublicClient({ chain, transport });
   const walletClient = createWalletClient({ account, chain, transport });
   return { publicClient, walletClient, account: account.address, deployment };

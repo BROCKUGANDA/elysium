@@ -5,8 +5,14 @@
   "type": "module",
   "main": "./dist/main.js",
   "exports": {
-    "./worker": { "types": "./dist/worker.d.ts", "import": "./dist/worker.js" },
-    "./worker-bootstrap": { "types": "./dist/worker-bootstrap.d.ts", "import": "./dist/worker-bootstrap.js" }
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
+    },
+    "./worker-bootstrap": {
+      "types": "./dist/worker-bootstrap.d.ts",
+      "import": "./dist/worker-bootstrap.js"
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
