@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "ELYSIUM \u2014 The Global Arena for Competitive Trading",
+  "description": "ELYSIUM — The Global Arena for Competitive Trading",
   "packageManager": "pnpm@12.28.0",
   "engines": {
     "node": ">=22"
@@ -29,7 +29,8 @@
     "dev": "concurrently -k -n api,worker,web -c cyan,magenta,yellow \"pnpm --filter @elysium/api dev\" \"pnpm --filter @elysium/worker dev\" \"pnpm --filter @elysium/web dev\"",
     "dev:web": "pnpm --filter @elysium/web dev",
     "dev:api": "pnpm --filter @elysium/api dev",
-    "dev:worker": "pnpm --filter @elysium/worker dev"
+    "dev:worker": "pnpm --filter @elysium/worker dev",
+    "rpc:check": "tsx scripts/check-rpc.ts"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",

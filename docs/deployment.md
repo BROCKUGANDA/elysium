@@ -62,6 +62,16 @@ docker compose -f docker-compose.deploy.yml restart elysium-api elysium-worker e
 
 `.env` lives only on the server (mode `0600`) and is never committed. It contains the public URLs, internal database/Redis/RPC URLs, session and CSRF secrets, the local attestor key, and the Postgres password for Compose. `NEXT_PUBLIC_*` values are inlined at build time, so the web app must be rebuilt after changing the public API URL.
 
+### RPC providers
+
+`ELYSIUM_TESTNET_RPC_URL` and `ELYSIUM_MAINNET_RPC_URL` hold provider endpoints (for example Alchemy) without changing the active chain. Verify them with:
+
+```bash
+pnpm rpc:check
+```
+
+It prints the chain id and head block for each configured endpoint and fails on a chain-id mismatch (testnet 99801, mainnet 99901). The active `ELYSIUM_RPC_URL` remains authoritative for the running stack.
+
 ### Elysium testnet
 
 To deploy against real testnet:
