@@ -8,17 +8,26 @@ import { useWallet } from '@/lib/wallet';
 import { api, APP_ENV } from '@/lib/api';
 import { shortAddress } from '@/lib/format';
 
-const NAV: Array<{ href: string; label: string; glyph: GlyphName }> = [
+type NavItem = { href: string; label: string; glyph: GlyphName };
+
+const NAV_PRIMARY: NavItem[] = [
   { href: '/arena', label: 'Arena', glyph: 'duel' },
   { href: '/tournaments', label: 'Tournaments', glyph: 'tournament' },
   { href: '/spectate', label: 'Spectate', glyph: 'spectator' },
   { href: '/rankings', label: 'Rankings', glyph: 'league' },
   { href: '/squads', label: 'Squads', glyph: 'squad' },
+];
+
+const NAV_MORE: NavItem[] = [
   { href: '/champions', label: 'Champions', glyph: 'champion' },
   { href: '/rewards', label: 'Rewards', glyph: 'rewards' },
   { href: '/intelligence', label: 'Intelligence', glyph: 'intelligence' },
   { href: '/history', label: 'My Elysium', glyph: 'performance' },
+  { href: '/discover', label: 'Discover', glyph: 'intelligence' },
+  { href: '/exchange', label: 'Exchange', glyph: 'settlement' },
 ];
+
+const NAV: NavItem[] = [...NAV_PRIMARY, ...NAV_MORE];
 
 const ENV_LABEL =
   APP_ENV === 'local'
@@ -33,10 +42,12 @@ export function Header() {
   const otherLocalAccount = localAccounts.find((a) => a.address.toLowerCase() !== (address ?? '').toLowerCase());
   const [mobileOpen, setMobileOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     setMobileOpen(false);
+    setMoreOpen(false);
   }, [pathname]);
 
   useEffect(() => {
@@ -79,7 +90,7 @@ export function Header() {
         {ENV_LABEL}
       </div>
       <header className="sticky top-0 z-50 border-b border-[var(--border)] bg-obsidian/85 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-[1320px] items-center gap-4 px-4 md:px-8">
+        <div className="mx-auto flex h-[68px] w-full max-w-[1440px] items-center gap-5 px-4 md:px-8">
           <Link href="/" className="group flex shrink-0 items-center gap-3" aria-label="ELYSIUM home">
             <span className="flex h-10 w-10 items-center justify-center rounded-full border border-gold/45 bg-gold/5 transition group-hover:border-gold group-hover:bg-gold/10">
               <Glyph name="crest" size={24} className="text-gold" />
@@ -90,12 +101,12 @@ export function Header() {
             </span>
           </Link>
 
-          <nav className="hidden flex-1 items-center gap-0.5 overflow-x-auto xl:flex" aria-label="Primary">
-            {NAV.map((item) => (
+          <nav className="hidden min-w-0 flex-1 items-center gap-1 lg:flex" aria-label="Primary">
+            {NAV_PRIMARY.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-[12.5px] font-medium transition ${
+                className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-medium transition ${
                   isActive(item.href) ? 'bg-gold/10 text-gold' : 'text-silver hover:bg-elevated/70 hover:text-ink'
                 }`}
               >
@@ -103,17 +114,47 @@ export function Header() {
                 {item.label}
               </Link>
             ))}
+            <div className="relative">
+              <button
+                type="button"
+                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-medium transition ${
+                  moreOpen || NAV_MORE.some((item) => isActive(item.href)) ? 'bg-gold/10 text-gold' : 'text-silver hover:bg-elevated/70 hover:text-ink'
+                }`}
+                onClick={() => setMoreOpen((v) => !v)}
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+              >
+                More
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={`transition ${moreOpen ? 'rotate-180' : ''}`} aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              {moreOpen ? (
+                <div className="panel absolute left-0 top-full z-50 mt-2 grid w-64 grid-cols-2 gap-1 p-2" role="menu">
+                  {NAV_MORE.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      role="menuitem"
+                      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-[13px] transition ${isActive(item.href) ? 'bg-gold/10 text-gold' : 'text-silver hover:bg-elevated/70 hover:text-ink'}`}
+                    >
+                      <Glyph name={item.glyph} size={15} />
+                      {item.label}
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             {isAdmin ? (
-              <Link href="/admin" className={`rounded-lg px-2.5 py-2 text-[12.5px] font-semibold transition ${isActive('/admin') ? 'bg-gold/10 text-gold' : 'text-gold/80 hover:text-gold'}`}>
+              <Link href="/admin" className={`whitespace-nowrap rounded-lg px-3 py-2 text-[13px] font-semibold transition ${isActive('/admin') ? 'bg-gold/10 text-gold' : 'text-gold/80 hover:text-gold'}`}>
                 Admin
               </Link>
             ) : null}
           </nav>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1.5">
             <Link href="/discover" className="hidden rounded-lg p-2 text-silver transition hover:bg-elevated/70 hover:text-gold md:flex" aria-label="Discover">
               <Glyph name="intelligence" size={18} />
             </Link>
+            <span className="mx-1 hidden h-5 w-px bg-[var(--border)] md:block" aria-hidden="true" />
             <Link href="/notifications" className="relative hidden rounded-lg p-2 text-silver transition hover:bg-elevated/70 hover:text-gold md:flex" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
               <Glyph name="spectator" size={18} />
               {unread > 0 ? <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-gold px-1 font-mono text-[9px] font-bold text-obsidian">{unread > 9 ? '9+' : unread}</span> : null}
@@ -136,14 +177,14 @@ export function Header() {
                 </>
               )}
             </button>
-            <button type="button" className="rounded-lg border border-[var(--border)] p-2 text-silver xl:hidden" onClick={() => setMobileOpen((v) => !v)} aria-label="Toggle navigation" aria-expanded={mobileOpen}>
+            <button type="button" className="rounded-lg border border-[var(--border)] p-2 text-silver lg:hidden" onClick={() => setMobileOpen((v) => !v)} aria-label="Toggle navigation" aria-expanded={mobileOpen}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
             </button>
           </div>
         </div>
 
         {mobileOpen ? (
-          <nav className="border-t border-[var(--border)] bg-basalt/95 px-4 py-3 xl:hidden" aria-label="Mobile">
+          <nav className="border-t border-[var(--border)] bg-basalt/95 px-4 py-3 lg:hidden" aria-label="Mobile">
             <div className="grid grid-cols-2 gap-1.5">
               {NAV.map((item) => (
                 <Link key={item.href} href={item.href} className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm ${isActive(item.href) ? 'bg-gold/10 text-gold' : 'text-silver'}`}>
