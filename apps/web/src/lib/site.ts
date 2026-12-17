@@ -8,7 +8,7 @@ export const SITE_TAGLINE = 'Enter the Arena. Trade for Glory.';
 export const SITE_URL = (
   process.env.NEXT_PUBLIC_APP_URL ||
   process.env.APP_URL ||
-  'https://elysium.aiazamara.com'
+  'https://elysium.aiazimara.com'
 ).replace(/\/$/, '');
 
 export const SITE_DESCRIPTION =

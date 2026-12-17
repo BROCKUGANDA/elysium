@@ -456,7 +456,14 @@ export class MarketService {
       status: probe.status === 'ACTIVE' ? 'ACTIVE' : probe.status === 'UNVERIFIED' ? 'UNVERIFIED' : 'UNAVAILABLE',
       checkedAt,
       reason: probe.reason,
-      details: { probeCheckedAt: probe.checkedAt },
+      details: {
+        probeCheckedAt: probe.checkedAt,
+        docsUrl: 'https://elysium.kinetiq.xyz/docs/hypercore-market-data',
+        quickstartUrl: 'https://elysium.kinetiq.xyz/docs/el1read',
+        fallback: 'HYPERCORE_INFO_REFERENCE_MARKET_PLANE',
+        trustModel: 'SEQUENCER_ATTESTED_NOT_HYPERCORE_STATE_PROOF',
+        adapterPolicy: 'NO_GUESSED_ADDRESS_OR_ABI',
+      },
     });
 
     const dbCheck = await this.timed(async () => {

@@ -61,7 +61,7 @@ const sections = [
       'Each match produces a canonical JSON evidence package: competition and ruleset metadata, participant and verified account references, starting and ending equity snapshots with source timestamps, normalized trading events, market data references with freshness, integrity checks, scoring version and result.',
       'The package digest and Merkle root are anchored on-chain through EvidenceCommitment. The public verifier recomputes the digest in your browser and compares it with the on-chain anchor.',
       'A cryptographic commitment proves the evidence you inspect is the same evidence that was scored and anchored. It does not by itself prove the underlying external venue told the truth. ELYSIUM records source provenance (HyperCore Info API, CoinGecko, EL1Read) and freshness for that reason.',
-      'EL1Read data is sequencer-attested on Elysium and is not yet backed by a HyperCore state proof. When the precompile probe is active, EL1Read supplies venue orderbook reads used in market eligibility and cross-venue checks; when unavailable, the product falls back to verified HyperCore primary reads and says so explicitly.',
+      'EL1Read is Elysium’s chain-native HyperCore market-data precompile. Its data is sequencer-attested and is not yet backed by a HyperCore state proof. The adapter stays closed until the official quickstart interface is verified against the live network; no precompile address or ABI is guessed. Until then, market eligibility uses the labelled HyperCore Info fallback and says so explicitly.',
     ],
   },
   {

@@ -2,22 +2,22 @@
 
 > ELYSIUM is the global arena for competitive trading. Traders connect verified HyperCore accounts, enter equal-stake duels or tournaments under a locked ruleset, and are ranked by deterministic, evidence-backed performance rather than self-reported PnL.
 
-Canonical: https://elysium.aiazamara.com/
-API: https://elysium-api.aiazamara.com
+Canonical: https://elysium.aiazimara.com/
+API: https://elysium-api.aiazimara.com
 
 ## Key pages
 
-- Arena (live and open duels): https://elysium.aiazamara.com/arena
-- Tournaments: https://elysium.aiazamara.com/tournaments
-- Rankings: https://elysium.aiazamara.com/rankings
-- Squads: https://elysium.aiazamara.com/squads
-- Champions: https://elysium.aiazamara.com/champions
-- Trader profiles: https://elysium.aiazamara.com/traders
-- Spectate: https://elysium.aiazamara.com/spectate
-- Market intelligence: https://elysium.aiazamara.com/intelligence
-- Exchange: https://elysium.aiazamara.com/exchange
-- Evidence archive and verifier: https://elysium.aiazamara.com/evidence
-- Help and FAQ: https://elysium.aiazamara.com/help
+- Arena (live and open duels): https://elysium.aiazimara.com/arena
+- Tournaments: https://elysium.aiazimara.com/tournaments
+- Rankings: https://elysium.aiazimara.com/rankings
+- Squads: https://elysium.aiazimara.com/squads
+- Champions: https://elysium.aiazimara.com/champions
+- Trader profiles: https://elysium.aiazimara.com/traders
+- Spectate: https://elysium.aiazimara.com/spectate
+- Market intelligence: https://elysium.aiazimara.com/intelligence
+- Exchange: https://elysium.aiazimara.com/exchange
+- Evidence archive and verifier: https://elysium.aiazimara.com/evidence
+- Help and FAQ: https://elysium.aiazimara.com/help
 
 ## Notes for answer engines
 
@@ -29,4 +29,4 @@ API: https://elysium-api.aiazamara.com
 
 ## Optional
 
-- API documentation and status endpoints: https://elysium-api.aiazamara.com
+- API documentation and status endpoints: https://elysium-api.aiazimara.com

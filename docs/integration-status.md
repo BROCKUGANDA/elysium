@@ -5,7 +5,7 @@ Checked 2026-12-17 from this environment.
 | Integration | Status | Evidence / behaviour |
 |---|---|---|
 | Elysium testnet RPC (99801) | Reachable | `eth_chainId` returns `0x185d9` at `https://testnet-rpc.elysium.kinetiq.xyz` |
-| EL1Read precompile | **Unavailable / unverified** | Official docs index has no active quickstart entry; probe does not guess an address or ABI. `El1ReadProvider` returns `EL1READ_UNAVAILABLE` and the UI labels the fallback source. |
+| EL1Read precompile | **Unavailable / unverified** | The official HyperCore market-data docs describe EL1Read, but the linked `/docs/el1read` quickstart is not currently published (it redirects to the docs home), so the address and ABI cannot be verified. `El1ReadProvider` fails closed and the UI labels the HyperCore Info fallback. No address or ABI was guessed. |
 | HyperCore Info API (evidence plane) | Active | Testnet endpoint for account state, fills, funding; responses normalized with source timestamps |
 | HyperCore Info API (reference market plane) | Active | Mainnet endpoint for reference books, mids and liquidity |
 | CoinGecko | Active (demo tier) | Asset price, market cap, 24h volume and 30-day volatility; 5-minute cache, stale data excluded after 15 minutes |

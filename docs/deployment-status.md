@@ -17,7 +17,7 @@ Updated 2026-12-17.
 | Item | Reason |
 |---|---|
 | Elysium testnet contracts (chain 99801) | No funded `DEPLOYER_PRIVATE_KEY` with testnet HYPE is available here. The app reports a missing deployment rather than fabricating addresses. |
-| EL1Read integration | The official precompile quickstart/interface is not currently published as an active capability. The probe and provider boundary exist; no address or ABI was invented. |
+| EL1Read integration | The official market-data docs describe EL1Read, but the linked quickstart interface is not currently published/accessible, so the integration cannot be verified. The probe and provider boundary exist; no address or ABI was invented. |
 | Mainnet | Intentionally disabled (`ALLOW_MAINNET=false`). |
 | OVH VPS deployment | `57.130.80.158` timed out on SSH and HTTP ports during this deployment; the user selected Hetzner as the target. |
 
