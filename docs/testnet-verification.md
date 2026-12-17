@@ -4,12 +4,15 @@ Run 2026-12-17 against Elysium testnet (chain 99801), the live API at `https://e
 
 Command: `pnpm smoke:testnet` (`scripts/testnet-smoke.ts`).
 
-## Result: 20 passed · 0 failed
+## Result: 23 passed · 0 failed
 
 | Area | Check | Result |
 |---|---|---|
 | Chain | System config is testnet 99801 with deployed contracts | PASS |
-| Market | BTC eligibility evaluates with an explicit decision | PASS |
+| Market | BTC eligibility evaluates with an explicit decision (with CoinGecko 24h change + rank) | PASS |
+| Market | CoinGecko global context and trending endpoints respond (`/markets/global`, `/markets/trending`) | PASS |
+| Market | CoinGecko asset intelligence returns profile, 30d prices, OHLC candles and duration context (`/markets/assets/BTC`) | PASS |
+| Market | Integration health reports CoinGecko key mode, tier, endpoint list and per-endpoint status (7/7 ACTIVE) | PASS |
 | EL1Read | Integration health reports UNAVAILABLE, labelled fallback, no guessed address/ABI | PASS |
 | Public | Leaderboard, tournaments, squads, evidence and competitions respond | PASS |
 | Duel | Finalized duel exposes participants, ranks and evidence hash | PASS |
@@ -30,6 +33,8 @@ Command: `pnpm smoke:testnet` (`scripts/testnet-smoke.ts`).
 | Recovery | 401 unauthenticated · 401 CSRF_INVALID · 404 unknown duel · 400 invalid draft | PASS |
 
 The admin checks need a temporary `ADMIN` role. It was granted for the audit and removed afterwards; the script reports failures if run without it.
+
+CoinGecko runs in demo mode with `COINGECKO_API_KEY` set server-side in `/opt/elysium/.env` on the testnet host. The smoke run verified: `keyConfigured=true`, `endpointStatus` ACTIVE for `/ping`, `/coins/markets`, `/coins/{id}/market_chart`, `/coins/{id}`, `/coins/{id}/ohlc`, `/global`, `/search/trending`; asset intelligence returned 31 daily prices, 180 OHLC candles, profile description and a 1σ 15-minute expected move of 0.458%. See [coingecko.md](coingecko.md).
 
 ## Live duel (full lifecycle)
 
