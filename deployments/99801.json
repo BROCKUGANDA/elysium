@@ -1,0 +1,101 @@
+{
+  "chainId": 99801,
+  "rpcUrl": "https://elysium-testnet.g.alchemy.com/v2/alch_CxRlVIjFtnsyyMFeyE9XU",
+  "deployer": "0x05cDAA7fE85E1CB36a26832C735Eb622bb542842",
+  "attestor": "0x47E33EB1132E82d7ac35ec82bD6B67C7D824569a",
+  "treasuryRecipient": "0x05cDAA7fE85E1CB36a26832C735Eb622bb542842",
+  "contracts": {
+    "EmergencyPauseController": {
+      "address": "0x5bbf06fa71d48f6f578e7306c0c5ddd93c424745",
+      "blockNumber": 36627644,
+      "txHash": "0xa93501ed6230597a881aa44da0630bb244a24852a6b0a3ebc524b1f1de163e76"
+    },
+    "TreasuryController": {
+      "address": "0x922278ba76b38b6fe523b98d7f8df36184d26243",
+      "blockNumber": 36627655,
+      "txHash": "0x5308223cb2a00c1176073b83e7884b67de7f5e7c319b567487f72236ea555f77"
+    },
+    "RulesetRegistry": {
+      "address": "0xcd261c64d65e2abeb3b14df6f7f94745a82c1b94",
+      "blockNumber": 36627665,
+      "txHash": "0xe89d3a2067a64e5442fb952a1649a9a74429a4cb110d9ed002657675623222f8"
+    },
+    "CompetitionEscrow": {
+      "address": "0x0271d4f69dfc0328b3f1c3a1d829dfbc8344a827",
+      "blockNumber": 36627674,
+      "txHash": "0x45e43b22bad88d7e10441a00b5bfe08a896bdf0684e8ff7e5368ad7d1f2f3f74"
+    },
+    "EntryManager": {
+      "address": "0x519573458ef8f78d8cbcf490aa34d1196bd7c48b",
+      "blockNumber": 36627682,
+      "txHash": "0x63f59c63de6f4352b017ea580368b75ad5271178122c66494fd859287bab79fd"
+    },
+    "PrizeDistribution": {
+      "address": "0xe5ac6511700424e4b15b6b49d846c51a9d75b890",
+      "blockNumber": 36627691,
+      "txHash": "0xc6d15a053897e7e65af4e69e2a91da8595cf2f29e3bcae5c2b7a39f0accfbe49"
+    },
+    "EvidenceCommitment": {
+      "address": "0xd80738dfe6f0a7848f81a9c8d9cabce9351c487b",
+      "blockNumber": 36627700,
+      "txHash": "0x357ab9201fa2a2d974723235d05ffdb0dcd3d6b1635f4a1569819eb3848710cf"
+    },
+    "PerformanceAttestation": {
+      "address": "0xcd49bd1b340aa3fde080600de39d39fcf9e30ab2",
+      "blockNumber": 36627718,
+      "txHash": "0x41e78d63a0debdf4a731ac87a7c0594d11094a3a57935008c0aae830fcb6f965"
+    },
+    "SponsorVault": {
+      "address": "0x1caa6fffedc20472e7e34be9eff52b7a3b269ed9",
+      "blockNumber": 36627724,
+      "txHash": "0x872b1173d694ff50ea078884f2662e3fd0525c7cfdd9217bdf77a6d5adc7901e"
+    },
+    "DuelRegistry": {
+      "address": "0x27d015ab1bddd0ebe6fa1963c0fe3d8a43bd4a9c",
+      "blockNumber": 36627746,
+      "txHash": "0x5907708c5ce4c75a6fad4c572144ffb0c5d337695be13c5b33a3c6193a192059"
+    },
+    "SettlementEngine": {
+      "address": "0x8547128a59a4adeff97d3de4967f03fa24a4fb5b",
+      "blockNumber": 36627765,
+      "txHash": "0x86390508ba80497e75a536093b599e1787c6c82f7987b2a147b3ed62dceb467a"
+    },
+    "DisputeResolution": {
+      "address": "0x6c574af1be5669c81145a40fedba303223a8f36d",
+      "blockNumber": 36627774,
+      "txHash": "0x0870d979c0db894c227ccff1fcae716d9b81512ea738cb292c7bc6bcb161291e"
+    },
+    "ReputationRegistry": {
+      "address": "0x08f5220e77bdf2f9ec13a12a5162faa747e2321c",
+      "blockNumber": 36627785,
+      "txHash": "0x5cc15f92899dfc0460bd6a4c7e39a09daad7d19157f8b00f20a937fa0d112137"
+    },
+    "SeasonManager": {
+      "address": "0x568639dae51a0f3d11fde09b8c2adc536246d25d",
+      "blockNumber": 36627798,
+      "txHash": "0x04bb5d7bfaec5daaa474cd715635fbae53a4875d8d3c1db80e5020426b387545"
+    },
+    "TournamentRegistry": {
+      "address": "0x6a548760f80c5a1a591f13de5fa5be1d24441644",
+      "blockNumber": 36627812,
+      "txHash": "0xbdf929a91c7242c534532fa86f2027ac53b539a81926fa97821ec4164a0ee6b7"
+    },
+    "ElysiumCompetitionFactory": {
+      "address": "0xd38e1a969f93f12dbe2975fc631607b9c4f70d05",
+      "blockNumber": 36627825,
+      "txHash": "0x3f6337a664af956dc98e9cad6b6183985a21b205b0e596a8957bf1870b4eeb86"
+    },
+    "TestnetStakeToken": {
+      "address": "0x7d075a0616afe52dc98b4047198afe12d626f459",
+      "blockNumber": 36627834,
+      "txHash": "0x44212b4df8f573c514894a4d000e8ced7f93fe20438341a3ae16c68c4bb6601f"
+    },
+    "TestnetFaucet": {
+      "address": "0xa01794af74d32fa927490f69f92f5e1061649e15",
+      "blockNumber": 36627847,
+      "txHash": "0xbc2112a5cb88ce99b0e4b84f77a49500935cfa3d8c2b1e60237619d70dbb7863"
+    }
+  },
+  "verified": false,
+  "deployedAt": "2026-12-17T03:24:23.667Z"
+}

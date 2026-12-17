@@ -6,21 +6,25 @@ Updated 2026-12-17.
 
 | Surface | Status |
 |---|---|
-| https://elysium.aiazimara.com | Live, HTTP 200, local-devnet demonstration mode |
-| https://elysium-api.aiazimara.com | Live; `/api/v1/system/config` returns chain 31337 with deployed contract addresses |
+| https://elysium.aiazimara.com | Live, HTTP 200, **Elysium testnet** mode |
+| https://elysium-api.aiazimara.com | Live; `/api/v1/system/config` returns chain **99801** with the testnet contract addresses |
 | Cloudflare DNS | `elysium` and `elysium-api` proxied CNAMEs to the shared Aiazimara tunnel |
-| Hetzner Compose stack | PostgreSQL, Redis, Anvil, API, worker and web running |
-| Public wallet session | Verified in Chromium: SIWE login as a local Anvil account succeeds from the public origin |
+| Hetzner Compose stack | PostgreSQL, Redis, API, worker and web running; Anvil retained for local development |
+| Elysium testnet contracts | **Deployed** — see `deployments/99801.json` (18 contracts, real receipts) |
+| Testnet stake token + faucet | `TestnetStakeToken` and `TestnetFaucet` deployed with the stack |
+| RPC | Alchemy Elysium testnet (`eth_chainId = 0x185d9`) |
+| Database | `elysium_testnet` on the Compose PostgreSQL instance |
+| Deployer / attestor | `0x05cDAA7fE85E1CB36a26832C735Eb622bb542842` / `0x47E33EB1132E82d7ac35ec82bD6B67C7D824569a` (fresh keys; the publicly known Anvil deployer was rotated and drained) |
 
-## Not deployed
+## Not deployed / not verified
 
 | Item | Reason |
 |---|---|
-| Elysium testnet contracts (chain 99801) | No funded `DEPLOYER_PRIVATE_KEY` with testnet HYPE is available here. The app reports a missing deployment rather than fabricating addresses. |
-| EL1Read integration | The official market-data docs describe EL1Read, but the linked quickstart interface is not currently published/accessible, so the integration cannot be verified. The probe and provider boundary exist; no address or ABI was invented. |
+| EL1Read integration | The official market-data docs describe EL1Read, but the linked `/docs/el1read` quickstart is not currently published/accessible, so the address and ABI cannot be verified. The probe and provider boundary exist; no address or ABI was invented. |
 | Mainnet | Intentionally disabled (`ALLOW_MAINNET=false`). |
-| OVH VPS deployment | `57.130.80.158` timed out on SSH and HTTP ports during this deployment; the user selected Hetzner as the target. |
+| Browser wallet-signed testnet session | No injected wallet was available in the headless browser. The public UI renders the real wallet flow; the local Anvil E2E proves the signed lifecycle. |
+| OVH VPS deployment | `57.130.80.158` timed out on SSH and HTTP ports; the user selected Hetzner as the target. |
 
 ## Integrity
 
-The public arena runs on an Anvil chain with testnet-only tUSDC, well-known local Anvil account keys and fixture HYPE prices where HyperCore data is unavailable. It is labelled as a local devnet throughout the UI. It is not represented as Elysium testnet performance or real-money competition.
+The live arena is an Elysium testnet demonstration with testnet-only assets and no real-money prizes. The deployer and attestor keys are server-side only. HyperCore market data is authenticated-provider input; evidence commitments prove package integrity, not the truth of the external source. Coingecko remains in demo mode.

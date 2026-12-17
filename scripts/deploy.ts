@@ -105,7 +105,9 @@ async function main(): Promise<void> {
   const chainId = await publicClient.getChainId();
   if (chainId !== expectedChainId) throw new Error(`RPC chain ID ${chainId} does not match expected ${expectedChainId}`);
   const balance = await publicClient.getBalance({ address: account.address });
-  if (target === 'testnet' && balance < 10_000_000_000_000_000n) {
+  // The local 18-contract deployment used ~16.2M gas; at 0.1 gwei that is
+  // ~0.0017 HYPE. Require 0.003 HYPE so there is headroom for price changes.
+  if (target === 'testnet' && balance < 3_000_000_000_000_000n) {
     throw new Error(
       `Deployer ${account.address} has ${formatEther(balance)} HYPE on Elysium testnet. Fund it from https://elysium.kinetiq.xyz/testnet-faucet and retry. No deployment file was written.`,
     );

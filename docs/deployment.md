@@ -17,7 +17,7 @@ Web `http://localhost:3000`, API `http://localhost:4000`, worker as a separate p
 
 ## Arena host (Hetzner · elysium.aiazimara.com)
 
-The arena currently runs as a clearly labelled **local-devnet demonstration** on the Hetzner host, because Elysium testnet contracts are not deployed (no funded deployer key) and the OVH VPS was unreachable at deployment time.
+The arena runs on **Elysium testnet (chain 99801)** on the Hetzner host. The OVH VPS was unreachable at deployment time, so the user selected Hetzner. A local Anvil deployment remains available for development and E2E tests.
 
 | Item | Value |
 |---|---|
@@ -28,8 +28,9 @@ The arena currently runs as a clearly labelled **local-devnet demonstration** on
 | DNS | Proxied CNAMEs to Cloudflare Tunnel `6ace2f55-9f96-458c-8655-e6d60462f51f.cfargotunnel.com` |
 | Tunnel ingress | `elysium.aiazimara.com → http://elysium-web:3000`, `elysium-api.aiazimara.com → http://elysium-api:4000` |
 | Shared Docker network | `portfolio_portfolio` |
-| Chain | Anvil 31337 inside Compose, persisted to the `elysium-anvil` volume |
-| Database / cache | PostgreSQL 16 and Redis 7 Compose services |
+| Chain | Elysium testnet 99801 via Alchemy RPC (`elysium-anvil` is kept only for local development) |
+| Database / cache | PostgreSQL 16 and Redis 7 Compose services; the live database is `elysium_testnet` |
+| Deployments | `deployments/99801.json` (testnet, committed) and `deployments/31337.json` (local devnet) |
 
 ### Services
 

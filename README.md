@@ -4,7 +4,7 @@
 
 ELYSIUM is a competitive-trading arena: traders connect verified HyperCore accounts, enter equal-stake duels or tournaments, trade under a locked ruleset, and are ranked by deterministic, evidence-backed performance rather than self-reported PnL.
 
-Live arena: **https://elysium.aiazimara.com** (local-devnet demonstration mode)
+Live arena: **https://elysium.aiazimara.com** (Elysium testnet, no real-money prizes)
 API: **https://elysium-api.aiazimara.com**
 
 ## What is implemented
@@ -58,7 +58,7 @@ E2E verified result on local Anvil: Alice `+5%`, Bob `-2%`, 200 tUSDC pool, 5% p
 
 ## Boundaries
 
-The application is a testnet/local demonstration. No real-money prizes are enabled. Elysium testnet contract deployment requires a funded deployer key with testnet HYPE. EL1Read is treated as unavailable until the official precompile interface is verified at runtime; market eligibility then uses the labelled HyperCore Info fallback. Evidence integrity proves the package that was scored is the package on-chain; it does not independently prove the honesty of an external venue.
+The application is a testnet demonstration (a local Anvil environment remains for development). No real-money prizes are enabled. Elysium testnet contracts are deployed at the addresses in `deployments/99801.json`; mainnet remains disabled. EL1Read is treated as unavailable until the official precompile interface is verified at runtime; market eligibility then uses the labelled HyperCore Info fallback. Evidence integrity proves the package that was scored is the package on-chain; it does not independently prove the honesty of an external venue.
 
 ## License
 
