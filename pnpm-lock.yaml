@@ -184,6 +184,16 @@ settings:
 importers:
 
   .:
+    dependencies:
+      dotenv:
+        specifier: ^16.4.7
+        version: 16.6.1
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
+      viem:
+        specifier: 2.58.13
+        version: 2.58.13(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@5.0.10)(zod@4.6.7)
     devDependencies:
       '@types/node':
         specifier: ^22.15.0
@@ -191,18 +201,9 @@ importers:
       concurrently:
         specifier: ^9.1.2
         version: 9.2.5
-      dotenv:
-        specifier: ^16.4.7
-        version: 16.6.1
-      tsx:
-        specifier: 4.23.16
-        version: 4.23.16
       typescript:
         specifier: 5.8.3
         version: 5.8.3
-      viem:
-        specifier: 2.58.13
-        version: 2.58.13(bufferutil@4.2.0)(typescript@5.8.3)(utf-8-validate@5.0.10)(zod@4.6.7)
       vitest:
         specifier: 3.2.7
         version: 3.2.7(@types/debug@4.1.13)(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.30.2)(supports-color@8.1.1)(tsx@4.23.16)
