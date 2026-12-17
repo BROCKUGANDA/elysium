@@ -5,8 +5,14 @@
   "type": "module",
   "main": "./dist/main.js",
   "exports": {
-    "./worker": { "types": "./dist/worker.d.ts", "import": "./dist/worker.js" },
-    "./worker-bootstrap": { "types": "./dist/worker-bootstrap.d.ts", "import": "./dist/worker-bootstrap.js" }
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/worker.js"
+    },
+    "./worker-bootstrap": {
+      "types": "./dist/worker-bootstrap.d.ts",
+      "import": "./dist/worker-bootstrap.js"
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -33,7 +39,7 @@
     "@nestjs/websockets": "11.2.14",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
-    "drizzle-orm": "0.44.7",
+    "drizzle-orm": "0.45.2",
     "helmet": "^8.1.0",
     "ioredis": "5.11.1",
     "postgres": "3.4.11",
