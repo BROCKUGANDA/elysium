@@ -1,18 +1,32 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
 import { Redis } from 'ioredis';
-import { CoinGeckoProvider, El1ReadProvider, HyperCoreInfoProvider } from '@elysium/chain/server';
+import {
+  COINGECKO_CACHE,
+  CoinGeckoProvider,
+  El1ReadProvider,
+  HyperCoreInfoProvider,
+  emptyCoinGeckoMetrics,
+} from '@elysium/chain/server';
 import { computeBookMetrics, type L2Book } from '@elysium/chain';
 import {
   ASSETS,
+  COINGECKO_ENDPOINTS,
   ELIGIBILITY_THRESHOLDS,
+  assetSymbolForCoinGeckoId,
+  expectedMovePct,
+  type CoinGeckoAssetIntelligence,
+  type CoinGeckoGlobalResponse,
   type CoinGeckoInput,
+  type CoinGeckoTrendingResponse,
+  type DurationVolatilityContext,
   type EligibilityReason,
   type HealthItem,
   type IntegrationStatus,
   type MarketEligibilityEvaluation,
   type OrderBookInput,
 } from '@elysium/shared';
+import { ElysiumHttpException } from '../../common/http.js';
 import { loadConfig } from '../../config.js';
 import { getDb } from '../../db/client.js';
 import { integrationHealth, marketEligibilityEvaluations, marketSnapshots } from '../../db/schema.js';
@@ -72,6 +86,15 @@ function emptyBookInput(
     ageMs: null,
     status,
     reason,
+  };
+}
+
+function buildDurationContext(annualizedVolatilityPct: string | null, durationSeconds: number): DurationVolatilityContext {
+  const move = expectedMovePct(annualizedVolatilityPct, durationSeconds);
+  return {
+    durationSeconds,
+    annualizedVolatilityPct,
+    expectedMovePct: move === null ? null : move.toFixed(6),
   };
 }
 
@@ -147,6 +170,7 @@ export class MarketService {
         referenceBook: emptyBookInput(symbol, 'HYPERLIQUID_MAINNET_INFO', 'hyperliquid-mainnet', 'UNAVAILABLE', 'Unsupported asset'),
         venueBook: emptyBookInput(symbol, 'HYPERLIQUID_TESTNET_INFO', 'hyperliquid-testnet', 'UNAVAILABLE', 'Unsupported asset'),
         venueDeviationPct: null,
+        durationContext: { durationSeconds, annualizedVolatilityPct: null, expectedMovePct: null },
         evaluatedAt,
         correlationId,
         durationSeconds,
@@ -163,19 +187,7 @@ export class MarketService {
     const cgMetrics =
       cgSettled.status === 'fulfilled'
         ? cgSettled.value
-        : {
-            asset: symbol,
-            coinGeckoId: asset.coinGeckoId,
-            priceUsd: null,
-            marketCapUsd: null,
-            volume24hUsd: null,
-            annualizedVolatilityPct: null,
-            sourceTimestamp: null,
-            ageMs: null,
-            stale: false,
-            status: 'UNAVAILABLE' as const,
-            reason: errorMessage(cgSettled.reason),
-          };
+        : emptyCoinGeckoMetrics(asset, 'UNAVAILABLE', errorMessage(cgSettled.reason));
     const coingeckoInput = this.coingecko.toCoinGeckoInput(cgMetrics);
 
     const refBook = refSettled.status === 'fulfilled' ? (refSettled.value as L2Book) : null;
@@ -264,6 +276,7 @@ export class MarketService {
       }
     }
 
+    const durationContext = buildDurationContext(cgMetrics.annualizedVolatilityPct, durationSeconds);
     const evaluation: MarketEligibilityEvaluation = {
       asset: symbol,
       decision: reasons.length === 0 ? 'ELIGIBLE' : 'EXCLUDED',
@@ -273,6 +286,7 @@ export class MarketService {
       referenceBook: ref.input,
       venueBook: venueInput,
       venueDeviationPct,
+      durationContext,
       evaluatedAt,
       correlationId,
       durationSeconds,
@@ -331,7 +345,10 @@ export class MarketService {
     if (this.overviewCache && this.overviewCache.expiresAt > Date.now()) return this.overviewCache.value;
     const list = await Promise.all(
       Object.values(ASSETS).map(async (asset) => {
-        const evaluation = await this.evaluateEligibility(asset.symbol, 900, '0', false);
+        const [evaluation, metrics] = await Promise.all([
+          this.evaluateEligibility(asset.symbol, 900, '0', false),
+          this.coingecko.getAssetMetrics(asset),
+        ]);
         return {
           symbol: asset.symbol,
           name: asset.name,
@@ -340,6 +357,14 @@ export class MarketService {
           marketCapUsd: evaluation.coingecko.marketCapUsd,
           volume24hUsd: evaluation.coingecko.volume24hUsd,
           annualizedVolatilityPct: evaluation.coingecko.annualizedVolatilityPct,
+          priceChange24hPct: metrics.priceChange24hPct,
+          priceChange7dPct: metrics.priceChange7dPct,
+          marketCapRank: metrics.marketCapRank,
+          imageUrl: metrics.imageUrl,
+          circulatingSupply: metrics.circulatingSupply,
+          maxSupply: metrics.maxSupply,
+          athUsd: metrics.athUsd,
+          atlUsd: metrics.atlUsd,
           eligibility: {
             decision: evaluation.decision,
             reasons: evaluation.reasons,
@@ -360,6 +385,141 @@ export class MarketService {
     );
     this.overviewCache = { expiresAt: Date.now() + 30_000, value: list };
     return list;
+  }
+
+  /** CoinGecko /global — market regime context shown alongside the duel universe. */
+  async getGlobalContext(): Promise<CoinGeckoGlobalResponse> {
+    const envelope = await this.coingecko.getGlobal();
+    return {
+      source: 'COINGECKO',
+      endpoint: '/global',
+      status: envelope.status,
+      stale: envelope.stale,
+      reason: envelope.reason,
+      mode: this.config.coingeckoMode,
+      activeCryptocurrencies: envelope.data?.activeCryptocurrencies ?? null,
+      totalMarketCapUsd: envelope.data?.totalMarketCapUsd ?? null,
+      totalVolume24hUsd: envelope.data?.totalVolume24hUsd ?? null,
+      marketCapChange24hPct: envelope.data?.marketCapChange24hPct ?? null,
+      btcDominancePct: envelope.data?.btcDominancePct ?? null,
+      ethDominancePct: envelope.data?.ethDominancePct ?? null,
+      fetchedAt: envelope.fetchedAt,
+      sourceTimestamp: envelope.sourceTimestamp,
+      ageMs: envelope.ageMs,
+      cache: { ...COINGECKO_CACHE.global },
+    };
+  }
+
+  /** CoinGecko /search/trending — attention context for market discovery (never an eligibility input). */
+  async getTrending(): Promise<CoinGeckoTrendingResponse> {
+    const envelope = await this.coingecko.getTrending();
+    return {
+      source: 'COINGECKO',
+      endpoint: '/search/trending',
+      status: envelope.status,
+      stale: envelope.stale,
+      reason: envelope.reason,
+      mode: this.config.coingeckoMode,
+      coins: (envelope.data ?? []).map((coin) => ({
+        ...coin,
+        supportedAsset: coin.supportedAsset ?? assetSymbolForCoinGeckoId(coin.coinGeckoId),
+      })),
+      fetchedAt: envelope.fetchedAt,
+      sourceTimestamp: envelope.sourceTimestamp,
+      ageMs: envelope.ageMs,
+      cache: { ...COINGECKO_CACHE.trending },
+    };
+  }
+
+  /** Full CoinGecko intelligence for one asset: profile, market snapshot, 30-day chart, OHLC, volatility and eligibility. */
+  async getAssetIntelligence(assetInput: string, durationSeconds = 900, stakeBaseUnits = '0'): Promise<CoinGeckoAssetIntelligence> {
+    const symbol = assetInput.toUpperCase();
+    const asset = ASSETS[symbol];
+    if (!asset) {
+      throw new ElysiumHttpException(HttpStatus.NOT_FOUND, 'NOT_FOUND', `Unsupported asset: ${symbol}`);
+    }
+    const [evaluation, metrics, detail, ohlc, chart] = await Promise.all([
+      this.evaluateEligibility(symbol, durationSeconds, stakeBaseUnits, false),
+      this.coingecko.getAssetMetrics(asset),
+      this.coingecko.getCoinDetail(asset.coinGeckoId),
+      this.coingecko.getOhlc(asset.coinGeckoId, 30),
+      this.coingecko.getMarketChart(asset.coinGeckoId, 30),
+    ]);
+
+    const prices = (chart.data?.prices ?? []).map(([timestamp, price]) => ({
+      timestamp: new Date(timestamp).toISOString(),
+      priceUsd: String(price),
+    }));
+    const candles = (ohlc.data ?? []).map(([timestamp, open, high, low, close]) => ({
+      timestamp: new Date(timestamp).toISOString(),
+      open: String(open),
+      high: String(high),
+      low: String(low),
+      close: String(close),
+    }));
+    const reasons = [metrics.reason, detail.reason, ohlc.reason, chart.reason].filter((part): part is string => Boolean(part));
+    const degraded =
+      metrics.status !== 'ACTIVE' || detail.status !== 'ACTIVE' || ohlc.status !== 'ACTIVE' || chart.status !== 'ACTIVE';
+
+    return {
+      source: 'COINGECKO',
+      asset: symbol,
+      name: asset.name,
+      coinGeckoId: asset.coinGeckoId,
+      status: metrics.status === 'UNAVAILABLE' ? 'UNAVAILABLE' : degraded ? 'DEGRADED' : 'ACTIVE',
+      stale: metrics.stale || detail.stale || ohlc.stale || chart.stale,
+      reason: reasons.length > 0 ? reasons.join('; ') : undefined,
+      mode: this.config.coingeckoMode,
+      fetchedAt: chart.fetchedAt ?? detail.fetchedAt ?? ohlc.fetchedAt ?? metrics.sourceTimestamp,
+      sourceTimestamp: metrics.sourceTimestamp,
+      ageMs: metrics.ageMs,
+      endpoints: [
+        '/coins/markets',
+        `/coins/${asset.coinGeckoId}/market_chart`,
+        `/coins/${asset.coinGeckoId}`,
+        `/coins/${asset.coinGeckoId}/ohlc`,
+      ],
+      profile: detail.data,
+      profileStatus: detail.status,
+      profileReason: detail.reason,
+      market: {
+        priceUsd: metrics.priceUsd,
+        marketCapUsd: metrics.marketCapUsd,
+        volume24hUsd: metrics.volume24hUsd,
+        priceChange24hPct: metrics.priceChange24hPct,
+        priceChange7dPct: metrics.priceChange7dPct,
+        priceChange30dPct: detail.data?.priceChange30dPct ?? null,
+        priceChange1yPct: detail.data?.priceChange1yPct ?? null,
+        marketCapRank: metrics.marketCapRank,
+        circulatingSupply: metrics.circulatingSupply,
+        totalSupply: metrics.totalSupply,
+        maxSupply: metrics.maxSupply,
+        athUsd: metrics.athUsd,
+        atlUsd: metrics.atlUsd,
+        high24hUsd: metrics.high24hUsd,
+        low24hUsd: metrics.low24hUsd,
+        imageUrl: metrics.imageUrl,
+        lastUpdated: metrics.sourceTimestamp,
+      },
+      volatility: {
+        windowDays: 30,
+        observations: prices.length,
+        annualizedVolatilityPct: metrics.annualizedVolatilityPct,
+        durationSeconds,
+        expectedMovePct: evaluation.durationContext.expectedMovePct,
+        annualizationBasis: 'CRYPTO_365D',
+        method: 'LOG_RETURNS_DAILY_CLOSE',
+      },
+      chart: {
+        days: 30,
+        prices,
+        ohlc: candles,
+        ohlcStatus: ohlc.status,
+        ohlcReason: ohlc.reason,
+      },
+      eligibility: evaluation,
+      cache: { ...COINGECKO_CACHE.markets },
+    };
   }
 
   private async timed<T>(fn: () => Promise<T>): Promise<{ ok: true; value: T; latencyMs: number } | { ok: false; error: string; latencyMs: number }> {
@@ -416,10 +576,15 @@ export class MarketService {
       details: rpc.ok ? { chainId: rpc.value, url: config.rpcUrl } : { url: config.rpcUrl },
     });
 
-    const [hcEv, hcRef, cg] = await Promise.all([
+    const [hcEv, hcRef, cg, cgPing, cgDetail, cgOhlc, cgGlobal, cgTrending] = await Promise.all([
       this.timed(() => this.evidenceProvider.getAssetContext('BTC')),
       this.timed(() => this.marketProvider.getAssetContext('BTC')),
       this.timed(() => this.coingecko.getAssetMetrics(ASSETS.BTC)),
+      this.timed(() => this.coingecko.ping()),
+      this.timed(() => this.coingecko.getCoinDetail('bitcoin')),
+      this.timed(() => this.coingecko.getOhlc('bitcoin', 30)),
+      this.timed(() => this.coingecko.getGlobal()),
+      this.timed(() => this.coingecko.getTrending()),
     ]);
     items.push({
       provider: 'HYPERCORE',
@@ -440,6 +605,15 @@ export class MarketService {
       details: { network: 'hyperliquid-mainnet', url: config.hypercoreMarketUrl },
     });
     const cgStatus: IntegrationStatus = cg.ok ? (cg.value.status === 'ACTIVE' ? 'ACTIVE' : cg.value.status === 'DEGRADED' ? 'DEGRADED' : 'UNAVAILABLE') : 'UNAVAILABLE';
+    const endpointStatus: Record<string, string> = {
+      '/ping': cgPing.ok ? cgPing.value.status : 'UNAVAILABLE',
+      '/coins/markets': cg.ok && cg.value.status !== 'UNAVAILABLE' ? 'ACTIVE' : 'UNAVAILABLE',
+      '/coins/{id}/market_chart': cg.ok && cg.value.annualizedVolatilityPct !== null ? 'ACTIVE' : 'UNAVAILABLE',
+      '/coins/{id}': cgDetail.ok ? cgDetail.value.status : 'UNAVAILABLE',
+      '/coins/{id}/ohlc': cgOhlc.ok ? cgOhlc.value.status : 'UNAVAILABLE',
+      '/global': cgGlobal.ok ? cgGlobal.value.status : 'UNAVAILABLE',
+      '/search/trending': cgTrending.ok ? cgTrending.value.status : 'UNAVAILABLE',
+    };
     items.push({
       provider: 'COINGECKO',
       capability: 'MARKET_INTELLIGENCE',
@@ -447,7 +621,17 @@ export class MarketService {
       checkedAt,
       latencyMs: cg.latencyMs,
       reason: cg.ok ? cg.value.reason : cg.error,
-      details: cg.ok ? { asset: 'BTC', ageMs: cg.value.ageMs, stale: cg.value.stale, mode: config.coingeckoMode } : { mode: config.coingeckoMode },
+      details: {
+        asset: 'BTC',
+        ageMs: cg.ok ? cg.value.ageMs : null,
+        stale: cg.ok ? cg.value.stale : null,
+        mode: config.coingeckoMode,
+        tier: config.coingeckoMode === 'pro' ? 'PRO' : 'DEMO',
+        keyConfigured: Boolean(config.coingeckoApiKey),
+        endpoints: COINGECKO_ENDPOINTS.map((endpoint) => endpoint.path),
+        endpointStatus,
+        cache: { ...COINGECKO_CACHE.markets },
+      },
     });
     const probe = this.el1read.getProbe();
     items.push({

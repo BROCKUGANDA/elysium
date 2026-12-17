@@ -64,7 +64,14 @@ export function getProjectRoot(): string {
 function loadEnv(): void {
   const root = getProjectRoot();
   const envPath = path.join(root, '.env');
-  if (existsSync(envPath)) dotenv.config({ path: envPath, override: false });
+  if (existsSync(envPath)) {
+    // Treat an empty environment variable as unset so a stale/blank shell value
+    // does not mask the value configured in .env. Non-empty env vars still win.
+    const parsed = dotenv.parse(readFileSync(envPath));
+    for (const [key, value] of Object.entries(parsed)) {
+      if (process.env[key] === undefined || process.env[key] === '') process.env[key] = value;
+    }
+  }
   dotenv.config({ override: false });
 }
 

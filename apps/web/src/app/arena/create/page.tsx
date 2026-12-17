@@ -104,6 +104,7 @@ export default function CreateDuelPage() {
   };
 
   const entryBig = useMemo(() => BigInt(entry), [entry]);
+  const durationLabel = DURATIONS.find((d) => d.seconds === durationSeconds)?.label ?? `${durationSeconds}s`;
 
   const submit = async () => {
     if (!sessionUser) {
@@ -228,6 +229,7 @@ export default function CreateDuelPage() {
                         {state.decision === 'ELIGIBLE' ? (
                           <>
                             <div>Vol {state.coingecko.annualizedVolatilityPct ? `${Number(state.coingecko.annualizedVolatilityPct).toFixed(1)}%` : '—'} · 24h vol {state.coingecko.volume24hUsd ? `$${(Number(state.coingecko.volume24hUsd) / 1_000_000).toFixed(0)}M` : '—'}</div>
+                            <div>1σ move over {durationLabel}: <span className="font-mono text-silver">±{state.durationContext.expectedMovePct ? Number(state.durationContext.expectedMovePct).toFixed(3) : '—'}%</span></div>
                             <div className="font-mono text-[10px] text-silver/80">Ref: {state.referenceBook.source}</div>
                             <div className="font-mono text-[10px] text-silver/80">Venue: {state.venueBook.source}</div>
                           </>

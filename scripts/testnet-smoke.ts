@@ -114,11 +114,57 @@ async function main(): Promise<void> {
   });
 
   await check('market assets evaluate BTC with an explicit decision', async () => {
-    const rows = await api<Array<{ symbol: string; eligibility: { decision: string; reasons: string[] } }>>('/api/v1/markets/assets');
+    const rows = await api<Array<{ symbol: string; priceChange24hPct: string | null; marketCapRank: number | null; eligibility: { decision: string; reasons: string[] } }>>('/api/v1/markets/assets');
     const btc = rows.find((r) => r.symbol === 'BTC');
     assert(btc, 'BTC missing');
     assert(['ELIGIBLE', 'EXCLUDED'].includes(btc.eligibility.decision), 'no decision');
-    return `BTC ${btc.eligibility.decision}`;
+    assert(btc.priceChange24hPct !== null, '24h change missing');
+    assert(btc.marketCapRank !== null, 'market cap rank missing');
+    return `BTC ${btc.eligibility.decision} · 24h ${btc.priceChange24hPct}% · rank ${btc.marketCapRank}`;
+  });
+
+  await check('CoinGecko global context and trending endpoints respond', async () => {
+    const [globalCtx, trending] = await Promise.all([
+      api<{ status: string; endpoint: string; totalMarketCapUsd: string | null; btcDominancePct: string | null; ethDominancePct: string | null; mode: string }>('/api/v1/markets/global'),
+      api<{ status: string; endpoint: string; coins: Array<{ coinGeckoId: string; supportedAsset: string | null }> }>('/api/v1/markets/trending'),
+    ]);
+    assert(globalCtx.endpoint === '/global', `endpoint ${globalCtx.endpoint}`);
+    assert(globalCtx.status === 'ACTIVE' || globalCtx.status === 'DEGRADED', `global ${globalCtx.status}`);
+    assert(globalCtx.totalMarketCapUsd !== null && globalCtx.btcDominancePct !== null, 'global fields missing');
+    assert(trending.endpoint === '/search/trending', `endpoint ${trending.endpoint}`);
+    assert(trending.coins.length > 0, 'no trending coins');
+    return `global=${globalCtx.status} mcap=${(Number(globalCtx.totalMarketCapUsd) / 1e12).toFixed(2)}T btc.dom=${Number(globalCtx.btcDominancePct).toFixed(1)}% trending=${trending.coins.length}`;
+  });
+
+  await check('CoinGecko asset intelligence returns profile, chart, OHLC and duration context', async () => {
+    const intel = await api<{
+      status: string;
+      endpoints: string[];
+      profile: { description: string | null; categories: string[]; homepage: string[] } | null;
+      chart: { prices: unknown[]; ohlc: unknown[]; ohlcStatus: string };
+      volatility: { annualizedVolatilityPct: string | null; expectedMovePct: string | null; durationSeconds: number };
+      eligibility: { decision: string; durationContext: { expectedMovePct: string | null } };
+    }>('/api/v1/markets/assets/BTC?durationSeconds=900');
+    assert(intel.profile, 'profile missing');
+    assert(intel.profile.description !== null && intel.profile.description.length > 20, 'description missing');
+    assert(intel.chart.prices.length > 10, `prices ${intel.chart.prices.length}`);
+    assert(intel.chart.ohlc.length > 5, `ohlc ${intel.chart.ohlc.length}`);
+    assert(intel.chart.ohlcStatus === 'ACTIVE' || intel.chart.ohlcStatus === 'DEGRADED', `ohlcStatus ${intel.chart.ohlcStatus}`);
+    assert(intel.volatility.annualizedVolatilityPct !== null, 'volatility missing');
+    assert(intel.volatility.expectedMovePct !== null, 'expected move missing');
+    assert(intel.eligibility.durationContext.expectedMovePct === intel.volatility.expectedMovePct, 'duration context mismatch');
+    return `status=${intel.status} endpoints=${intel.endpoints.length} prices=${intel.chart.prices.length} candles=${intel.chart.ohlc.length} 1σ(15m)=${Number(intel.volatility.expectedMovePct).toFixed(3)}%`;
+  });
+
+  await check('integration health reports CoinGecko key mode and endpoint status', async () => {
+    const h = await api<{ items: Array<{ provider: string; status: string; details?: Record<string, unknown> }> }>('/api/v1/integrations/health');
+    const cg = h.items.find((i) => i.provider === 'COINGECKO');
+    assert(cg, 'COINGECKO missing');
+    const endpointStatus = cg.details?.endpointStatus as Record<string, string> | undefined;
+    assert(endpointStatus && endpointStatus['/global'] === 'ACTIVE' && endpointStatus['/search/trending'] === 'ACTIVE', `endpointStatus ${JSON.stringify(endpointStatus)}`);
+    assert(Array.isArray(cg.details?.endpoints) && (cg.details?.endpoints as unknown[]).length === 7, 'endpoint list missing');
+    assert(cg.details?.keyConfigured === true, 'CoinGecko API key not configured');
+    return `status=${cg.status} mode=${String(cg.details?.mode)} tier=${String(cg.details?.tier)} key=${String(cg.details?.keyConfigured)}`;
   });
 
   await check('integration health reports EL1Read unavailable and a labelled fallback', async () => {

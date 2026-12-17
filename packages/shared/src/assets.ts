@@ -13,6 +13,12 @@ export const ASSETS: Record<string, AssetDefinition> = {
 
 export const SUPPORTED_ASSETS = Object.keys(ASSETS);
 
+/** Returns the ELYSIUM asset symbol for a CoinGecko coin id, or null when outside the duel universe. */
+export function assetSymbolForCoinGeckoId(coinGeckoId: string): string | null {
+  const match = Object.values(ASSETS).find((asset) => asset.coinGeckoId === coinGeckoId);
+  return match ? match.symbol : null;
+}
+
 export const ELIGIBILITY_THRESHOLDS = {
   min24hVolumeUsd: 50_000_000,
   minMarketCapUsd: 500_000_000,

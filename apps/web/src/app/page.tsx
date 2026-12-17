@@ -4,8 +4,9 @@ import { CompetitionCard } from '@/components/CompetitionCard';
 import { Badge, EmptyState, Panel, SectionHeader, StatusBadge } from '@/components/ui';
 import { Glyph } from '@/components/glyphs/Glyph';
 import { PageTransition, Reveal } from '@/components/motion';
-import { formatBaseUnits, formatDateTime, formatUsd } from '@/lib/format';
+import { formatBaseUnits, formatDateTime, formatUsd, pnlToneClass } from '@/lib/format';
 import type { LeaderboardResponse, PublicCompetitionSummary, TournamentSummary } from '@/lib/types';
+import type { CoinGeckoGlobalResponse } from '@elysium/shared';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,6 +57,8 @@ interface AssetRow {
   priceUsd: string | null;
   volume24hUsd: string | null;
   annualizedVolatilityPct: string | null;
+  priceChange24hPct?: string | null;
+  marketCapRank?: number | null;
   eligibility: { decision: string };
   coingecko: { status: string; stale: boolean };
   referenceBook: { source: string; depthWithin50bpsUsd: string | null; slippageBpsFor10k: string | null };
@@ -63,14 +66,16 @@ interface AssetRow {
 }
 
 export default async function HomePage() {
-  const [competitions, leaderboard, stats, assets, activity, tournaments] = await Promise.all([
+  const [competitions, leaderboard, stats, assets, activity, tournaments, marketGlobal] = await Promise.all([
     getPublic<PublicCompetitionSummary[]>('/api/v1/competitions?limit=12'),
     getPublic<LeaderboardResponse>('/api/v1/leaderboard?limit=5'),
     getPublic<NetworkStats>('/api/v1/stats/network'),
     getPublic<AssetRow[]>('/api/v1/markets/assets'),
     getPublic<ActivityData>('/api/v1/activity'),
     getPublic<TournamentSummary[]>('/api/v1/tournaments'),
+    getPublic<CoinGeckoGlobalResponse>('/api/v1/markets/global'),
   ]);
+  const globalCtx = marketGlobal && marketGlobal.status !== 'UNAVAILABLE' ? marketGlobal : null;
 
   const activeCompetitions = (competitions ?? []).filter((c) => c.status !== 'FINALIZED' && c.status !== 'CANCELLED');
   const featured = [...activeCompetitions, ...(competitions ?? []).filter((c) => c.status === 'FINALIZED')].slice(0, 6);
@@ -243,6 +248,18 @@ export default async function HomePage() {
           sub="Every market passes CoinGecko quality filters, HyperCore mainnet liquidity checks and venue freshness checks before a duel can be created."
           action={<Link href="/exchange" className="btn btn-ghost btn-sm">Open Exchange</Link>}
         />
+        {globalCtx ? (
+          <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" aria-label="CoinGecko global market context">
+            <GlobalStat label="Global market cap" value={globalCtx.totalMarketCapUsd ? formatUsd(globalCtx.totalMarketCapUsd) : '—'} />
+            <GlobalStat label="24h volume" value={globalCtx.totalVolume24hUsd ? formatUsd(globalCtx.totalVolume24hUsd) : '—'} />
+            <GlobalStat
+              label="Market cap 24h"
+              value={globalCtx.marketCapChange24hPct ? `${Number(globalCtx.marketCapChange24hPct) >= 0 ? '+' : ''}${Number(globalCtx.marketCapChange24hPct).toFixed(2)}%` : '—'}
+              tone={pnlToneClass(globalCtx.marketCapChange24hPct)}
+            />
+            <GlobalStat label="BTC dominance" value={globalCtx.btcDominancePct ? `${Number(globalCtx.btcDominancePct).toFixed(1)}%` : '—'} />
+          </div>
+        ) : null}
         {!assets || assets.length === 0 ? (
           <EmptyState icon="intelligence" title="Market data unavailable" body="CoinGecko or HyperCore could not be reached. Eligibility fails closed: no new duel can be created until fresh market data is available." />
         ) : (
@@ -258,8 +275,11 @@ export default async function HomePage() {
                 </div>
                 <div className="mt-4 flex items-baseline justify-between gap-2">
                   <span className="font-mono text-xl text-ink tabular">{asset.priceUsd ? formatUsd(asset.priceUsd) : '—'}</span>
-                  <span className="text-xs text-muted">Vol {asset.annualizedVolatilityPct ? `${Number(asset.annualizedVolatilityPct).toFixed(1)}%` : '—'}</span>
+                  <span className={`font-mono text-xs tabular ${pnlToneClass(asset.priceChange24hPct ?? null)}`}>
+                    {asset.priceChange24hPct ? `${Number(asset.priceChange24hPct) >= 0 ? '+' : ''}${Number(asset.priceChange24hPct).toFixed(2)}% 24h` : '—'}
+                  </span>
                 </div>
+                <div className="mt-1 text-[11px] text-muted">Vol {asset.annualizedVolatilityPct ? `${Number(asset.annualizedVolatilityPct).toFixed(1)}%` : '—'}{asset.marketCapRank ? ` · rank #${asset.marketCapRank}` : ''}</div>
                 <div className="mt-3 space-y-1 text-[11px] text-muted">
                   <div className="flex items-center justify-between"><span>CoinGecko</span><span className={asset.coingecko.status === 'ACTIVE' && !asset.coingecko.stale ? 'text-jade' : 'text-vermilion'}>{asset.coingecko.stale ? 'stale cache' : asset.coingecko.status}</span></div>
                   <div className="flex items-center justify-between"><span>Reference book</span><span className="font-mono text-silver">{asset.referenceBook.source}</span></div>
@@ -312,6 +332,15 @@ export default async function HomePage() {
         </div>
       </Reveal>
     </PageTransition>
+  );
+}
+
+function GlobalStat({ label, value, tone }: { label: string; value: string; tone?: string }) {
+  return (
+    <div className="panel-flat px-4 py-3">
+      <div className="text-[10px] uppercase tracking-[0.18em] text-muted">{label}</div>
+      <div className={`mt-1 font-mono text-lg font-semibold tabular ${tone ?? 'text-ink'}`}>{value}</div>
+    </div>
   );
 }
 

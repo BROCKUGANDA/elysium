@@ -14,7 +14,7 @@ API: **https://elysium-api.aiazimara.com**
 - **Deterministic scoring v1**: equity-based net return, max drawdown, win rate, profit factor, Sharpe, Sortino, consistency, exposure, concentration, position duration; integer/decimal arithmetic and documented tie-breaks.
 - **Tournaments**: single/double elimination, round robin, Swiss, group stage and multi-stage formats with deterministic seeded brackets.
 - **Squads, rankings, champions, trader profiles, spectator rooms, rewards, notifications, admin console.**
-- **Market intelligence**: CoinGecko asset quality, HyperCore reference/venue books, cross-venue deviation and freshness checks; EL1Read adapter with an explicit capability probe.
+- **Market intelligence**: CoinGecko market, chart, OHLC, profile, global and trending endpoints drive asset eligibility, duration volatility context and asset intelligence; HyperCore reference/venue books, cross-venue deviation and freshness checks; EL1Read adapter with an explicit capability probe. See [docs/coingecko.md](docs/coingecko.md).
 - **Smart contracts**: 17 modular Solidity contracts with pull-based payouts, attestor signatures, dispute resolution, escrow invariants and pause semantics.
 
 ## Stack
@@ -54,6 +54,7 @@ E2E verified result on local Anvil: Alice `+5%`, Bob `-2%`, 200 tUSDC pool, 5% p
 - [Deployment](docs/deployment.md)
 - [Deployment status](docs/deployment-status.md)
 - [Integration status](docs/integration-status.md)
+- [CoinGecko integration](docs/coingecko.md)
 - [Demo script](docs/demo-script.md)
 - [Testnet verification](docs/testnet-verification.md)
 - [Mainnet readiness](docs/mainnet-readiness.md)

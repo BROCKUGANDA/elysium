@@ -1,5 +1,11 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import dotenv from 'dotenv';
+
+const parsedEnv = dotenv.config({ override: false }).parsed ?? {};
+for (const [key, value] of Object.entries(parsedEnv)) {
+  if (process.env[key] === undefined || process.env[key] === '') process.env[key] = value;
+}
 
 type JsonObject = Record<string, unknown>;
 const isObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -10,7 +16,15 @@ const probeDir = path.join(root, 'var', 'probes');
 const TESTNET_RPC = process.env.ELYSIUM_RPC_URL || 'https://testnet-rpc.elysium.kinetiq.xyz';
 const HYPERCORE_TESTNET = process.env.HYPERCORE_EVIDENCE_URL || 'https://api.hyperliquid-testnet.xyz/info';
 const HYPERCORE_MAINNET = process.env.HYPERCORE_MARKET_URL || 'https://api.hyperliquid.xyz/info';
-const COINGECKO = 'https://api.coingecko.com/api/v3';
+const COINGECKO_MODE: 'demo' | 'pro' = process.env.COINGECKO_MODE === 'pro' ? 'pro' : 'demo';
+const COINGECKO_BASE = COINGECKO_MODE === 'pro' ? 'https://pro-api.coingecko.com/api/v3' : 'https://api.coingecko.com/api/v3';
+const COINGECKO_KEY = process.env.COINGECKO_API_KEY?.trim() || null;
+
+function coingeckoHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { accept: 'application/json' };
+  if (COINGECKO_KEY) headers[COINGECKO_MODE === 'pro' ? 'x-cg-pro-api-key' : 'x-cg-demo-api-key'] = COINGECKO_KEY;
+  return headers;
+}
 
 async function rpc(url: string, method: string, params: unknown[] = []): Promise<unknown> {
   const res = await fetch(url, {
@@ -105,7 +119,8 @@ async function probeEl1Read(): Promise<El1Probe> {
   for (const url of docUrls) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
-      if (res.ok) texts.push(await res.text());
+      const body = await res.text();
+      if (res.ok) texts.push(body);
     } catch {
       /* docs unreachable */
     }
@@ -125,10 +140,10 @@ async function probeEl1Read(): Promise<El1Probe> {
   try {
     const pageUrl = new URL(quickstartLink, 'https://elysium.kinetiq.xyz').toString();
     const res = await fetch(pageUrl, { signal: AbortSignal.timeout(12000) });
+    const text = await res.text();
     if (!res.ok) {
       return { status: 'UNAVAILABLE', checkedAt, reason: `Official EL1Read quickstart returned HTTP ${res.status}`, quickstartUrl: pageUrl };
     }
-    const text = await res.text();
     if (!/EL1Read/i.test(text)) {
       return {
         status: 'UNAVAILABLE',
@@ -159,39 +174,128 @@ async function probeEl1Read(): Promise<El1Probe> {
   }
 }
 
+interface CoinGeckoEndpointProbe {
+  endpoint: string;
+  path: string;
+  status: 'ACTIVE' | 'UNAVAILABLE';
+  latencyMs: number;
+  detail?: string;
+  reason?: string;
+}
+
 interface CoinGeckoProbe {
   status: 'ACTIVE' | 'DEGRADED' | 'UNAVAILABLE';
+  mode: 'demo' | 'pro';
+  keyConfigured: boolean;
   latencyMs: number;
-  assets: Array<{ id: string; symbol: string; currentPriceUsd: number | null; marketCapUsd: number | null; totalVolumeUsd: number | null; lastUpdated: string | null }>;
+  assets: Array<{ id: string; symbol: string; currentPriceUsd: number | null; marketCapUsd: number | null; totalVolumeUsd: number | null; priceChange24hPct: number | null; lastUpdated: string | null }>;
+  global: { totalMarketCapUsd: number | null; totalVolume24hUsd: number | null; btcDominancePct: number | null; marketCapChange24hPct: number | null } | null;
+  trending: Array<{ id: string; symbol: string }>;
+  endpoints: CoinGeckoEndpointProbe[];
   reason?: string;
 }
 
 const numberOrNull = (v: unknown): number | null => (typeof v === 'number' ? v : null);
 const stringOrNull = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
+async function fetchCoinGecko(path: string): Promise<unknown> {
+  const res = await fetch(`${COINGECKO_BASE}${path}`, {
+    headers: coingeckoHeaders(),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as unknown;
+}
+
 async function probeCoinGecko(): Promise<CoinGeckoProbe> {
   const started = Date.now();
-  try {
-    const res = await fetch(`${COINGECKO}/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana`, {
-      headers: { accept: 'application/json' },
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const raw: unknown = await res.json();
-    if (!Array.isArray(raw)) throw new Error('Unexpected CoinGecko payload');
-    const rows = raw.filter(isObject);
-    const assets = rows.map((r) => ({
-      id: stringOrNull(r.id) ?? 'unknown',
-      symbol: stringOrNull(r.symbol) ?? 'unknown',
-      currentPriceUsd: numberOrNull(r.current_price),
-      marketCapUsd: numberOrNull(r.market_cap),
-      totalVolumeUsd: numberOrNull(r.total_volume),
-      lastUpdated: stringOrNull(r.last_updated),
-    }));
-    return { status: assets.length === 3 ? 'ACTIVE' : 'DEGRADED', latencyMs: Date.now() - started, assets };
-  } catch (error: unknown) {
-    return { status: 'UNAVAILABLE', reason: errorMessage(error), latencyMs: Date.now() - started, assets: [] };
+  const probe = async (
+    endpoint: string,
+    path: string,
+    summarize: (raw: unknown) => string,
+  ): Promise<CoinGeckoEndpointProbe & { raw?: unknown }> => {
+    const t0 = Date.now();
+    try {
+      const raw = await fetchCoinGecko(path);
+      return { endpoint, path: path.split('?')[0], status: 'ACTIVE', latencyMs: Date.now() - t0, detail: summarize(raw), raw };
+    } catch (error: unknown) {
+      return { endpoint, path: path.split('?')[0], status: 'UNAVAILABLE', latencyMs: Date.now() - t0, reason: errorMessage(error) };
+    }
+  };
+
+  const [ping, markets, chart, detail, ohlc, globalProbe, trending] = await Promise.all([
+    probe('ping', '/ping', (raw) => (isObject(raw) && typeof raw.gecko_says === 'string' ? raw.gecko_says : 'ok')),
+    probe(
+      'markets',
+      '/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&price_change_percentage=24h,7d,30d',
+      (raw) => `${Array.isArray(raw) ? raw.length : 0} assets`,
+    ),
+    probe('market_chart', '/coins/bitcoin/market_chart?vs_currency=usd&days=30&interval=daily', (raw) =>
+      `${isObject(raw) && Array.isArray(raw.prices) ? raw.prices.length : 0} price points`,
+    ),
+    probe(
+      'coin_detail',
+      '/coins/bitcoin?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false&sparkline=false',
+      (raw) => (isObject(raw) && typeof raw.name === 'string' ? raw.name : 'ok'),
+    ),
+    probe('ohlc', '/coins/bitcoin/ohlc?vs_currency=usd&days=30', (raw) => `${Array.isArray(raw) ? raw.length : 0} candles`),
+    probe('global', '/global', (raw) => {
+      const data = isObject(raw) && isObject(raw.data) ? raw.data : {};
+      const mcap = isObject(data.total_market_cap) ? numberOrNull(data.total_market_cap.usd) : null;
+      return `mcap=${mcap ?? 'n/a'}`;
+    }),
+    probe('trending', '/search/trending', (raw) => `${isObject(raw) && Array.isArray(raw.coins) ? raw.coins.length : 0} coins`),
+  ]);
+
+  const marketsRows = Array.isArray(markets.raw) ? markets.raw.filter(isObject) : [];
+  const assets = marketsRows.map((r) => ({
+    id: stringOrNull(r.id) ?? 'unknown',
+    symbol: stringOrNull(r.symbol) ?? 'unknown',
+    currentPriceUsd: numberOrNull(r.current_price),
+    marketCapUsd: numberOrNull(r.market_cap),
+    totalVolumeUsd: numberOrNull(r.total_volume),
+    priceChange24hPct: numberOrNull(r.price_change_percentage_24h_in_currency ?? r.price_change_percentage_24h),
+    lastUpdated: stringOrNull(r.last_updated),
+  }));
+
+  let global: CoinGeckoProbe['global'] = null;
+  if (isObject(globalProbe.raw) && isObject(globalProbe.raw.data)) {
+    const data = globalProbe.raw.data;
+    global = {
+      totalMarketCapUsd: isObject(data.total_market_cap) ? numberOrNull(data.total_market_cap.usd) : null,
+      totalVolume24hUsd: isObject(data.total_volume) ? numberOrNull(data.total_volume.usd) : null,
+      btcDominancePct: isObject(data.market_cap_percentage) ? numberOrNull(data.market_cap_percentage.btc) : null,
+      marketCapChange24hPct: numberOrNull(data.market_cap_change_percentage_24h_usd),
+    };
   }
+
+  const trendingCoins =
+    isObject(trending.raw) && Array.isArray(trending.raw.coins)
+      ? trending.raw.coins
+          .filter(isObject)
+          .map((entry) => (isObject(entry.item) ? entry.item : null))
+          .filter((item): item is JsonObject => item !== null)
+          .map((item) => ({ id: stringOrNull(item.id) ?? 'unknown', symbol: stringOrNull(item.symbol) ?? 'unknown' }))
+      : [];
+
+  const endpoints: CoinGeckoEndpointProbe[] = [ping, markets, chart, detail, ohlc, globalProbe, trending].map(
+    ({ raw: _raw, ...rest }) => rest,
+  );
+  const healthy = endpoints.filter((e) => e.status === 'ACTIVE').length;
+  const status: CoinGeckoProbe['status'] =
+    healthy === endpoints.length && assets.length === 3 ? 'ACTIVE' : healthy === 0 ? 'UNAVAILABLE' : 'DEGRADED';
+  const reason = status === 'ACTIVE' ? undefined : endpoints.filter((e) => e.reason).map((e) => `${e.endpoint}: ${e.reason}`).join('; ') || 'incomplete CoinGecko coverage';
+  return {
+    status,
+    mode: COINGECKO_MODE,
+    keyConfigured: Boolean(COINGECKO_KEY),
+    latencyMs: Date.now() - started,
+    assets,
+    global,
+    trending: trendingCoins,
+    endpoints,
+    reason,
+  };
 }
 
 async function main(): Promise<void> {
@@ -233,12 +337,20 @@ async function main(): Promise<void> {
   console.log(`  Elysium RPC:        ${rpcs[0]?.status} chain=${rpcs[0]?.chainId ?? 'n/a'} block=${rpcs[0]?.blockNumber ?? 'n/a'}`);
   console.log(`  HyperCore testnet:  ${integration.hypercoreEvidence.status} universe=${integration.hypercoreEvidence.universeCount ?? 'n/a'}`);
   console.log(`  HyperCore mainnet:  ${integration.hypercoreReference.status} universe=${integration.hypercoreReference.universeCount ?? 'n/a'}`);
-  console.log(`  CoinGecko:          ${cg.status} ${cg.status === 'ACTIVE' ? `assets=${cg.assets.map((a) => a.symbol).join(',')}` : cg.reason}`);
+  console.log(`  CoinGecko:          ${cg.status} (${cg.mode}, key=${cg.keyConfigured ? 'configured' : 'none'}) assets=${cg.assets.map((a) => a.symbol).join(',') || 'n/a'}`);
+  for (const endpoint of cg.endpoints) {
+    console.log(`    ${endpoint.status === 'ACTIVE' ? '✓' : '✗'} ${endpoint.endpoint.padEnd(13)} ${endpoint.path}${endpoint.detail ? ` · ${endpoint.detail}` : endpoint.reason ? ` · ${endpoint.reason}` : ''}`);
+  }
   console.log(`  EL1Read:            ${el1read.status} — ${el1read.reason}`);
   console.log(`  Evidence:           var/probes/el1read.json, var/probes/integration-status.json`);
 }
 
-main().catch((error: unknown) => {
-  console.error(error);
-  process.exit(1);
-});
+main()
+  .then(() => {
+    // Provider keep-alive sockets (e.g. the docs host) must not keep the CLI alive.
+    process.exit(0);
+  })
+  .catch((error: unknown) => {
+    console.error(error);
+    process.exit(1);
+  });

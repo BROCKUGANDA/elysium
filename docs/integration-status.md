@@ -8,7 +8,7 @@ Checked 2026-12-17 from this environment.
 | EL1Read precompile | **Unavailable / unverified** | The official HyperCore market-data docs describe EL1Read, but the linked `/docs/el1read` quickstart is not currently published (it redirects to the docs home), so the address and ABI cannot be verified. `El1ReadProvider` fails closed and the UI labels the HyperCore Info fallback. No address or ABI was guessed. |
 | HyperCore Info API (evidence plane) | Active | Testnet endpoint for account state, fills, funding; responses normalized with source timestamps |
 | HyperCore Info API (reference market plane) | Active | Mainnet endpoint for reference books, mids and liquidity |
-| CoinGecko | Active (demo tier) | Asset price, market cap, 24h volume and 30-day volatility; 5-minute cache, stale data excluded after 15 minutes |
+| CoinGecko | Active (demo tier, API key configured) | 7 endpoints: `/ping`, `/coins/markets`, `/coins/{id}/market_chart`, `/coins/{id}/ohlc`, `/coins/{id}`, `/global`, `/search/trending`. Drives eligibility (liquidity, market cap, 30-day volatility, duration expected move), asset intelligence (profile, OHLC, supply, links), market regime and discovery. Per-endpoint cache with DEGRADED stale fallback; fails closed after the stale window. See [docs/coingecko.md](coingecko.md). |
 | Coinbase reference oracle | Active fallback | Best bid/ask used for reference depth when HyperCore reference data is unavailable |
 | PostgreSQL | Active | Required for all persistence; readiness fails without it |
 | Redis | Active | Cache, locks and live fan-out |
