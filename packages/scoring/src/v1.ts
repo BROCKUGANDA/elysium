@@ -569,7 +569,7 @@ export function buildPayouts(ranking: RankingEntry[], ruleset: Pick<RulesetV1, '
   let allocated = 0n;
 
   const bpsForPlace = (place: number): bigint => {
-    const placement = ruleset.payoutSchedule.find((p) => p.place === place);
+    const placement = ruleset.payoutSchedule.find((p: { place: number; bps: number }) => p.place === place);
     return BigInt(placement?.bps ?? 0);
   };
 

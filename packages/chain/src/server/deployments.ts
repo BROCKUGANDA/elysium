@@ -15,7 +15,7 @@ const DeploymentSchema = z.object({
   deployer: z.string(),
   attestor: z.string().optional(),
   treasuryRecipient: z.string().optional(),
-  contracts: z.record(ContractSchema),
+  contracts: z.record(z.string(), ContractSchema),
   verified: z.boolean(),
   deployedAt: z.string(),
 });

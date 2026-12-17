@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "ELYSIUM — The Global Arena for Competitive Trading",
+  "description": "ELYSIUM \u2014 The Global Arena for Competitive Trading",
   "packageManager": "pnpm@12.28.0",
   "engines": {
     "node": ">=22"
@@ -40,7 +40,7 @@
     "@types/node": "^22.15.0",
     "concurrently": "^9.1.2",
     "typescript": "5.8.3",
-    "vitest": "3.2.7"
+    "vitest": "4.1.12"
   },
   "dependencies": {
     "dotenv": "^16.4.7",

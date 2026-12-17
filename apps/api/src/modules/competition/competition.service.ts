@@ -100,7 +100,7 @@ export class CompetitionService {
       throw new ElysiumHttpException(400, 'VALIDATION_FAILED', 'Registration must have at least 5 seconds and end at least 60s before the duel starts');
     }
     const endedMs = startsMs + input.durationSeconds * 1000;
-    const allowedAssets = [...new Set(input.allowedAssets)];
+    const allowedAssets = [...new Set(input.allowedAssets as string[])];
     const evaluations = [];
     for (const asset of allowedAssets) {
       const evaluation = await this.market.evaluateEligibility(asset, input.durationSeconds, input.entryAmountBaseUnits, true);

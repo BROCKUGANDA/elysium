@@ -121,7 +121,7 @@ const UserFundingSchema = z.array(
 
 const MetaAndCtxSchema = z.tuple([
   z.object({ universe: z.array(z.object({ name: z.string(), szDecimals: z.number().optional(), maxLeverage: z.number().optional() }).passthrough()) }).passthrough(),
-  z.array(z.record(z.unknown())),
+  z.array(z.record(z.string(), z.unknown())),
 ]);
 
 type JsonObject = Record<string, unknown>;
