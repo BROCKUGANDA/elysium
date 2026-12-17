@@ -71,7 +71,7 @@ docker compose -f docker-compose.deploy.yml restart elysium-api elysium-worker e
 pnpm rpc:check
 ```
 
-It prints the chain id and head block for each configured endpoint and fails on a chain-id mismatch (testnet 99801, mainnet 99901). The active `ELYSIUM_RPC_URL` remains authoritative for the running stack.
+It prints the chain id and head block for each configured endpoint and fails on a chain-id mismatch (testnet 99801, mainnet 99901). The active `ELYSIUM_RPC_URL` remains authoritative for the running stack. Alchemy's free tier caps `eth_getLogs` at 10 blocks, so set `CHAIN_LOG_RANGE=10` for that provider; the worker walks the backlog in chunks and persists its cursor after each chunk.
 
 ### Elysium testnet
 

@@ -195,20 +195,25 @@ export class WorkerService implements OnApplicationShutdown {
     const confirmations = config.chainEnv === 'local' ? 0 : 1;
     const safeLatest = latest - confirmations;
     if (safeLatest < startBlock) return;
-    const toBlock = Math.min(safeLatest, startBlock + 2000 - 1);
-    const logs = await clients.publicClient.getLogs({
-      address: watched.map((w) => w.address),
-      fromBlock: BigInt(startBlock),
-      toBlock: BigInt(toBlock),
-    });
-    for (const log of logs) {
-      await this.processLog(clients, log, watched);
-    }
-    const block = await clients.publicClient.getBlock({ blockNumber: BigInt(toBlock) });
-    if (!cursor) {
-      await db.insert(chainCursors).values({ id: cursorId, chainId: config.chainId, lastBlockNumber: toBlock, lastBlockHash: block.hash });
-    } else {
-      await db.update(chainCursors).set({ lastBlockNumber: toBlock, lastBlockHash: block.hash, updatedAt: new Date().toISOString() }).where(eq(chainCursors.id, cursorId));
+    // Providers cap eth_getLogs ranges (Alchemy's free tier allows 10 blocks),
+    // so walk the backlog in configurable chunks and persist after each one.
+    for (let fromBlock = startBlock; fromBlock <= safeLatest; fromBlock += config.chainLogRange) {
+      const toBlock = Math.min(safeLatest, fromBlock + config.chainLogRange - 1);
+      const logs = await clients.publicClient.getLogs({
+        address: watched.map((w) => w.address),
+        fromBlock: BigInt(fromBlock),
+        toBlock: BigInt(toBlock),
+      });
+      for (const log of logs) {
+        await this.processLog(clients, log, watched);
+      }
+      const block = await clients.publicClient.getBlock({ blockNumber: BigInt(toBlock) });
+      if (!cursor) {
+        await db.insert(chainCursors).values({ id: cursorId, chainId: config.chainId, lastBlockNumber: toBlock, lastBlockHash: block.hash });
+        cursor = { id: cursorId, chainId: config.chainId, lastBlockNumber: toBlock, lastBlockHash: block.hash, updatedAt: new Date().toISOString() };
+      } else {
+        await db.update(chainCursors).set({ lastBlockNumber: toBlock, lastBlockHash: block.hash, updatedAt: new Date().toISOString() }).where(eq(chainCursors.id, cursorId));
+      }
     }
   }
 
