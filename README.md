@@ -56,6 +56,7 @@ E2E verified result on local Anvil: Alice `+5%`, Bob `-2%`, 200 tUSDC pool, 5% p
 - [Integration status](docs/integration-status.md)
 - [Demo script](docs/demo-script.md)
 - [Testnet verification](docs/testnet-verification.md)
+- [Mainnet readiness](docs/mainnet-readiness.md)
 
 ## Boundaries
 

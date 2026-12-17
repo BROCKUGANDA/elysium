@@ -33,7 +33,8 @@
     "rpc:check": "tsx scripts/check-rpc.ts",
     "e2e:testnet": "tsx scripts/e2e-testnet.ts",
     "claim:testnet": "tsx scripts/claim-testnet.ts",
-    "smoke:testnet": "tsx scripts/testnet-smoke.ts"
+    "smoke:testnet": "tsx scripts/testnet-smoke.ts",
+    "mainnet:readiness": "tsx scripts/mainnet-readiness.ts"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
