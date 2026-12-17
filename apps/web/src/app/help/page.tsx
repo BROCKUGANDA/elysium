@@ -1,6 +1,37 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { PageHeader, Panel, SectionHeader } from '@/components/ui';
 import { PageTransition } from '@/components/motion';
+import { JsonLd } from '@/components/json-ld';
+import { faqPageJsonLd } from '@/lib/structured-data';
+
+export const metadata: Metadata = {
+  title: 'Arena handbook',
+  description: 'How ELYSIUM duels, deterministic scoring, proof-of-performance evidence, tournaments and responsible competition work.',
+};
+
+const FAQS = [
+  {
+    question: 'Do I need to share exchange API keys?',
+    answer: 'No. HyperCore linking uses a wallet signature challenge and reads public account data on HyperCore testnet. External exchange adapters exist as interfaces but no credential flow is exposed in this build.',
+  },
+  {
+    question: 'What happens if market data goes stale?',
+    answer: 'Eligibility revalidates data freshness at match creation; during a match, stale source data blocks finalization rather than silently scoring incomplete evidence.',
+  },
+  {
+    question: 'Can an organizer change the rules mid-match?',
+    answer: 'No. Rulesets are immutable once published and referenced by hash on-chain.',
+  },
+  {
+    question: 'Where do I see my rewards?',
+    answer: 'Open Rewards. Prize and refund claims are pull-based: you send the claim transaction from the wallet that earned the allocation.',
+  },
+  {
+    question: 'Where can I verify a result?',
+    answer: 'Open the match or Evidence archive and inspect the verifier, which links the package digest and Merkle root to the on-chain EvidenceCommitment anchor.',
+  },
+];
 
 const sections = [
   {
@@ -54,19 +85,14 @@ const sections = [
   {
     id: 'faq',
     title: 'FAQ',
-    body: [
-      'Do I need to share exchange API keys? No. HyperCore linking uses a wallet signature challenge and reads public account data on HyperCore testnet. External exchange adapters exist as interfaces but no credential flow is exposed in this build.',
-      'What happens if market data goes stale? Eligibility revalidates data freshness at match creation; during a match, stale source data blocks finalization rather than silently scoring incomplete evidence.',
-      'Can an organizer change the rules mid-match? No. Rulesets are immutable once published and referenced by hash on-chain.',
-      'Where do I see my rewards? Open Rewards. Prize and refund claims are pull-based: you send the claim transaction from the wallet that earned the allocation.',
-      'Where can I verify a result? Open the match or Evidence archive and inspect the verifier, which links the package digest and Merkle root to the on-chain EvidenceCommitment anchor.',
-    ],
+    body: FAQS.map((faq) => `${faq.question} ${faq.answer}`),
   },
 ];
 
 export default function HelpPage() {
   return (
     <PageTransition>
+      <JsonLd data={faqPageJsonLd(FAQS)} />
       <PageHeader eyebrow="Help & support" title="Arena handbook" sub="How ELYSIUM competitions, scoring, evidence, tournaments and responsible-competition controls work." actions={<Link href="/arena" className="btn btn-gold">Enter the arena</Link>} />
       <div className="grid gap-5 lg:grid-cols-[0.35fr_0.65fr]">
         <Panel className="h-fit p-5 lg:sticky lg:top-24">
