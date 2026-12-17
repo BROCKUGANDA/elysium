@@ -1,0 +1,101 @@
+{
+  "chainId": 31337,
+  "rpcUrl": "http://127.0.0.1:8545",
+  "deployer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "attestor": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+  "treasuryRecipient": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "contracts": {
+    "EmergencyPauseController": {
+      "address": "0xf8e31cb472bc70500f08cd84917e5a1912ec8397",
+      "blockNumber": 110,
+      "txHash": "0xd65c55cea75968644994313f93c020f75a50cb09a0f8903cecfacb3db0b8f186"
+    },
+    "TreasuryController": {
+      "address": "0xc0f115a19107322cfbf1cdbc7ea011c19ebdb4f8",
+      "blockNumber": 111,
+      "txHash": "0x5bfeaaf3a08e19d0485ce6af20307a28675c6e107f2637df4d82c3fa372bd243"
+    },
+    "RulesetRegistry": {
+      "address": "0xc96304e3c037f81da488ed9dea1d8f2a48278a75",
+      "blockNumber": 112,
+      "txHash": "0x13f316d002c821fc58bc25e5c74d538c3c110c6c8d17ce5b0221ed1136704af2"
+    },
+    "CompetitionEscrow": {
+      "address": "0x34b40ba116d5dec75548a9e9a8f15411461e8c70",
+      "blockNumber": 113,
+      "txHash": "0x39b1552fe7022613fb8dd07370721a8e4e0b1bec73e9039121a7d0e6181926b5"
+    },
+    "EntryManager": {
+      "address": "0xd0141e899a65c95a556fe2b27e5982a6de7fdd7a",
+      "blockNumber": 114,
+      "txHash": "0xf55f4417bd2d7ec477c4828bc2c27126d7a16a579523abcaf9b0e5425bf41b1e"
+    },
+    "PrizeDistribution": {
+      "address": "0x07882ae1ecb7429a84f1d53048d35c4bb2056877",
+      "blockNumber": 115,
+      "txHash": "0x7cd3024c8cc71f1b03311bb4a49b069db3713c60efd63f1fcbe7d2e1410d3bb6"
+    },
+    "EvidenceCommitment": {
+      "address": "0x22753e4264fddc6181dc7cce468904a80a363e44",
+      "blockNumber": 116,
+      "txHash": "0x0f9c3304f965e92f8453a218db5b70070e8c5082c9e17fac134911ab8b5ea93e"
+    },
+    "PerformanceAttestation": {
+      "address": "0xa7c59f010700930003b33ab25a7a0679c860f29c",
+      "blockNumber": 117,
+      "txHash": "0x4795a6ebb9c36cf0302bd63e5f5c01a68c10d25ee3b99512b40d1b2977ebeb3c"
+    },
+    "SponsorVault": {
+      "address": "0xfaaddc93baf78e89dcf37ba67943e1be8f37bb8c",
+      "blockNumber": 118,
+      "txHash": "0xa32f3f3cafe7f90acdf4025162a187e0363734734b5d78ddfd6ae67a24b75a80"
+    },
+    "DuelRegistry": {
+      "address": "0x276c216d241856199a83bf27b2286659e5b877d3",
+      "blockNumber": 119,
+      "txHash": "0x905c66c86d3697491144be4eb74864d1ad4bd23e467853144a3cd1fdd93b7070"
+    },
+    "SettlementEngine": {
+      "address": "0x3347b4d90ebe72befb30444c9966b2b990ae9fcb",
+      "blockNumber": 120,
+      "txHash": "0x15eec1608ead87fa40828f39791203971d3ce3bce85c4f756dd6ac17cdaab3cf"
+    },
+    "DisputeResolution": {
+      "address": "0x3155755b79aa083bd953911c92705b7aa82a18f9",
+      "blockNumber": 121,
+      "txHash": "0x6c92ea2b0895a1c261d2dea25428779f0f288f6b7ca400afeed41eb492c652b5"
+    },
+    "ReputationRegistry": {
+      "address": "0x5bf5b11053e734690269c6b9d438f8c9d48f528a",
+      "blockNumber": 122,
+      "txHash": "0xaf47aae95c61221c724afddaedaf7006bb9e244e6e72402d06e4de996c9c497d"
+    },
+    "SeasonManager": {
+      "address": "0xffa7ca1aeeebbc30c874d32c7e22f052bbea0429",
+      "blockNumber": 123,
+      "txHash": "0x0f800d252742e6d5e73067831f58696ac3191f810b86446909283bb82f78733d"
+    },
+    "TournamentRegistry": {
+      "address": "0x3aade2dcd2df6a8cac689ee797591b2913658659",
+      "blockNumber": 124,
+      "txHash": "0x0d500e886e3dc3f263eefa3f8da56a8e4b4a6265d36911343575818f2126d854"
+    },
+    "ElysiumCompetitionFactory": {
+      "address": "0xab16a69a5a8c12c732e0deff4be56a70bb64c926",
+      "blockNumber": 125,
+      "txHash": "0xe5aaefb99e791c1d09cc43260a48a2198999243e58f89ecb77852a30b9003f20"
+    },
+    "TestnetStakeToken": {
+      "address": "0xe3011a37a904ab90c8881a99bd1f6e21401f1522",
+      "blockNumber": 126,
+      "txHash": "0x77625df28da90d80219c89f567fef816185326777ae991a94e35f8351fbcf350"
+    },
+    "TestnetFaucet": {
+      "address": "0x1f10f3ba7acb61b2f50b9d6ddcf91a6f787c0e82",
+      "blockNumber": 127,
+      "txHash": "0x3f03d5a70d6da5a49c0c2a60cf18c5112fa8432d4fac56a719c4f33f4d167de3"
+    }
+  },
+  "verified": false,
+  "deployedAt": "2026-12-16T23:20:02.353Z"
+}

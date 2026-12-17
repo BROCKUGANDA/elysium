@@ -1,0 +1,43 @@
+{
+  "name": "elysium",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ELYSIUM — The Global Arena for Competitive Trading",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r --if-present test",
+    "test:e2e": "tsx scripts/e2e.ts",
+    "contracts:test": "forge test --root packages/contracts -vvv",
+    "contracts:build": "forge build --root packages/contracts",
+    "chain:local": "tsx scripts/chain-local.ts",
+    "deploy:local": "tsx scripts/deploy-local.ts",
+    "deploy:testnet": "tsx scripts/deploy-testnet.ts",
+    "probe:integrations": "tsx scripts/probe-integrations.ts",
+    "db:generate": "pnpm --filter @elysium/api db:generate",
+    "db:migrate": "pnpm --filter @elysium/api db:migrate",
+    "db:local:init": "node scripts/local-services.mjs up",
+    "db:local:stop": "node scripts/local-services.mjs down",
+    "seed:local": "tsx scripts/seed-local.ts",
+    "load:test": "tsx scripts/load-test.ts",
+    "recovery:test": "tsx scripts/recovery-test.ts",
+    "dev": "concurrently -k -n api,worker,web -c cyan,magenta,yellow \"pnpm --filter @elysium/api dev\" \"pnpm --filter @elysium/worker dev\" \"pnpm --filter @elysium/web dev\"",
+    "dev:web": "pnpm --filter @elysium/web dev",
+    "dev:api": "pnpm --filter @elysium/api dev",
+    "dev:worker": "pnpm --filter @elysium/worker dev"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "concurrently": "^9.1.2",
+    "dotenv": "^16.4.7",
+    "tsx": "4.23.16",
+    "typescript": "5.8.3",
+    "viem": "2.58.13",
+    "vitest": "3.2.7"
+  }
+}
