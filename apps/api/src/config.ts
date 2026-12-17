@@ -16,6 +16,8 @@ export interface AppConfig {
   databaseUrl: string;
   redisUrl: string | null;
   redpandaBrokers: string[];
+  redpandaTopic: string;
+  redpandaClientId: string;
   evidenceDir: string;
   chainEnv: ChainEnv;
   chainId: number;
@@ -159,6 +161,8 @@ export function loadConfig(): AppConfig {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
+    redpandaTopic: env('REDPANDA_TOPIC', 'elysium.events'),
+    redpandaClientId: env('REDPANDA_CLIENT_ID', 'elysium'),
     evidenceDir: path.isAbsolute(evidenceDirRaw) ? evidenceDirRaw : path.join(projectRoot, evidenceDirRaw),
     chainEnv,
     chainId: defaults.chainId,

@@ -21,6 +21,28 @@ services:
     command: ['redis-server', '--save', '', '--appendonly', 'no']
     restart: unless-stopped
 
+  elysium-redpanda:
+    image: redpandadata/redpanda:v26.3.2
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=768M
+      - --reserve-memory=0M
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
+      - --advertise-kafka-addr=PLAINTEXT://elysium-redpanda:9092
+    volumes:
+      - elysium-redpanda:/var/lib/redpanda/data
+    healthcheck:
+      test: ['CMD-SHELL', "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
   elysium-anvil:
     image: ghcr.io/foundry-rs/foundry:latest
     entrypoint: ['anvil']
@@ -91,6 +113,8 @@ services:
         condition: service_healthy
       elysium-redis:
         condition: service_started
+      elysium-redpanda:
+        condition: service_healthy
     networks:
       - default
       - portfolio
@@ -118,4 +142,5 @@ networks:
 volumes:
   elysium-db:
   elysium-anvil:
+  elysium-redpanda:
   elysium-deployments:

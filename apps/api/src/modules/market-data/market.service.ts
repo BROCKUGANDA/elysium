@@ -31,6 +31,7 @@ import { loadConfig } from '../../config.js';
 import { getDb } from '../../db/client.js';
 import { integrationHealth, marketEligibilityEvaluations, marketSnapshots } from '../../db/schema.js';
 import { emitEvent } from '../../common/outbox.js';
+import { probeRedpanda, redpandaConfigFrom } from '../../common/event-stream.js';
 import { randomHex } from '@elysium/shared';
 
 const asJson = (value: unknown): Record<string, unknown> => JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
@@ -659,13 +660,39 @@ export class MarketService {
     const redis = await this.redisPing();
     items.push({ provider: 'REDIS', capability: 'CACHE_LOCKS_PUBSUB', status: redis.ok ? 'ACTIVE' : 'UNAVAILABLE', checkedAt, latencyMs: redis.latencyMs, reason: redis.ok ? undefined : redis.error });
 
-    items.push({
-      provider: 'REDPANDA',
-      capability: 'EVENT_STREAM',
-      status: 'NOT_CONFIGURED',
-      checkedAt,
-      reason: config.redpandaBrokers.length > 0 ? 'Broker list set, but the local outbox relay is the active dispatch path in this build.' : 'REDPANDA_BROKERS not set; transactional outbox is dispatched by the local relay worker and Redis pub/sub.',
-    });
+    const redpandaConfig = redpandaConfigFrom(config);
+    if (!redpandaConfig) {
+      items.push({
+        provider: 'REDPANDA',
+        capability: 'EVENT_STREAM',
+        status: 'NOT_CONFIGURED',
+        checkedAt,
+        reason: 'REDPANDA_BROKERS not set; transactional outbox is dispatched by the local relay worker and Redis pub/sub.',
+      });
+    } else {
+      const probe = await this.timed(() => probeRedpanda(redpandaConfig));
+      const result = probe.ok ? probe.value : null;
+      items.push({
+        provider: 'REDPANDA',
+        capability: 'EVENT_STREAM',
+        status: probe.ok && result?.ok ? 'ACTIVE' : 'UNAVAILABLE',
+        checkedAt,
+        latencyMs: probe.latencyMs,
+        reason: probe.ok ? (result?.ok ? undefined : result?.error) : probe.error,
+        details: {
+          brokers: redpandaConfig.brokers,
+          topic: redpandaConfig.topic,
+          clientId: redpandaConfig.clientId,
+          dispatch: 'TRANSACTIONAL_OUTBOX_RELAY',
+          clusterId: result?.clusterId ?? null,
+          controllerId: result?.controllerId ?? null,
+          brokersOnline: result?.brokersOnline ?? 0,
+          topics: result?.topicCount ?? null,
+          topicExists: result?.topicExists ?? false,
+          partitions: result?.partitions ?? null,
+        },
+      });
+    }
 
     const db = getDb();
     for (const item of items) {

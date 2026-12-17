@@ -33,6 +33,7 @@ import {
 import { ChainTimeService } from './common/chain-time.service.js';
 import { createChainClients, readDuel, sendContractTx, type ChainClients } from './common/chain.js';
 import { emitEvent } from './common/outbox.js';
+import { RedpandaEventStream, redpandaConfigFrom } from './common/event-stream.js';
 import { SettlementService } from './modules/settlement/settlement.service.js';
 
 const STATE_BY_CODE: Record<number, string> = {
@@ -79,6 +80,7 @@ export class WorkerService implements OnApplicationShutdown {
   private running = false;
   private stopped = false;
   private redis: Redis | null = null;
+  private redpanda: RedpandaEventStream | null = null;
   private readonly evidenceProvider = new HyperCoreInfoProvider({
     baseUrl: loadConfig().hypercoreEvidenceUrl,
     network: 'hyperliquid-testnet',
@@ -97,6 +99,16 @@ export class WorkerService implements OnApplicationShutdown {
       this.redis = new Redis(config.redisUrl, { lazyConnect: true, maxRetriesPerRequest: 1, retryStrategy: () => null });
       this.redis.connect().catch(() => undefined);
     }
+    const redpandaConfig = redpandaConfigFrom(config);
+    if (redpandaConfig) {
+      this.redpanda = new RedpandaEventStream(redpandaConfig);
+      this.redpanda.connect().catch((error: unknown) => {
+        console.error(`[worker] Redpanda connect failed: ${errorMessage(error)}`);
+      });
+      console.log(`[worker] event stream: Redpanda brokers=${redpandaConfig.brokers.join(',')} topic=${redpandaConfig.topic}`);
+    } else {
+      console.log('[worker] event stream: Redpanda not configured; outbox relay publishes to Redis pub/sub only');
+    }
     console.log(`[worker] started (env=${config.appEnv}, chain=${config.chainId}, interval=${intervalMs}ms)`);
     this.timer = setInterval(() => {
       void this.tick();
@@ -109,6 +121,8 @@ export class WorkerService implements OnApplicationShutdown {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.redis?.disconnect();
+    void this.redpanda?.close();
+    this.redpanda = null;
   }
 
   async tick(): Promise<void> {
@@ -147,6 +161,23 @@ export class WorkerService implements OnApplicationShutdown {
             'elysium:events',
             JSON.stringify({ eventId: row.eventId, type: row.type, aggregateType: row.aggregateType, aggregateId: row.aggregateId, payload: row.payload }),
           );
+        }
+        if (this.redpanda) {
+          await this.redpanda.publish({
+            eventId: row.eventId,
+            type: row.type,
+            schemaVersion: row.schemaVersion,
+            aggregateType: row.aggregateType,
+            aggregateId: row.aggregateId,
+            participantId: row.participantId,
+            eventTimestamp: row.eventTimestamp,
+            sourceTimestamp: row.sourceTimestamp,
+            correlationId: row.correlationId,
+            idempotencyKey: row.idempotencyKey,
+            source: row.source,
+            evidenceRef: row.evidenceRef,
+            payload: row.payload,
+          });
         }
         await db
           .update(outboxEvents)

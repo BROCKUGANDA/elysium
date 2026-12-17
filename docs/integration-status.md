@@ -12,7 +12,7 @@ Checked 2026-12-17 from this environment.
 | Coinbase reference oracle | Active fallback | Best bid/ask used for reference depth when HyperCore reference data is unavailable |
 | PostgreSQL | Active | Required for all persistence; readiness fails without it |
 | Redis | Active | Cache, locks and live fan-out |
-| Redpanda / Kafka | Not configured in this deployment | The transactional outbox runs with in-process consumers; the Kafka adapter shares the same `EventBus` contract |
+| Redpanda / Kafka | Configured on the testnet host (`elysium-redpanda:9092`, topic `elysium.events`) | The worker's outbox relay produces every event to Redpanda before marking it PUBLISHED; the Redis pub/sub path stays for live WebSocket delivery |
 | HyperCore write lane | Not implemented | Requires an active Elysium upgrade/predeploy and documented interface; never guessed |
 | External exchange adapters | Interface only | Advertised as `CAPABILITY_UNAVAILABLE`; no credential flow exposed |
 | WebSocket gateway | Active | Socket.IO namespace `/live`, session-authenticated rooms |
