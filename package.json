@@ -32,7 +32,8 @@
     "dev:worker": "pnpm --filter @elysium/worker dev",
     "rpc:check": "tsx scripts/check-rpc.ts",
     "e2e:testnet": "tsx scripts/e2e-testnet.ts",
-    "claim:testnet": "tsx scripts/claim-testnet.ts"
+    "claim:testnet": "tsx scripts/claim-testnet.ts",
+    "smoke:testnet": "tsx scripts/testnet-smoke.ts"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
