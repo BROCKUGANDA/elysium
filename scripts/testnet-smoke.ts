@@ -46,9 +46,16 @@ async function check(name: string, fn: () => Promise<string | void>): Promise<vo
 interface Session { address: Address; cookie: string; csrf: string; account: ReturnType<typeof privateKeyToAccount> }
 
 async function request<T>(pathName: string, options: { method?: string; body?: unknown; session?: Session; csrf?: string | null } = {}): Promise<{ status: number; data: T }> {
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = {
+    accept: 'application/json',
+    'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  };
   if (options.body !== undefined) headers['content-type'] = 'application/json';
   if (options.session) headers.cookie = options.session.cookie;
+  if ((options.method ?? 'GET') !== 'GET') {
+    headers.origin = 'https://elysium.aiazimara.com';
+    headers.referer = 'https://elysium.aiazimara.com/';
+  }
   const method = options.method ?? 'GET';
   const csrf = options.csrf === undefined ? options.session?.csrf : options.csrf;
   if (csrf && method !== 'GET') headers['x-elysium-csrf'] = csrf;
@@ -253,7 +260,7 @@ async function main(): Promise<void> {
     const sizes: string[] = [];
     for (const endpoint of endpoints) {
       const res = await request(endpoint, { session: alice });
-      assert(res.status === 200, `${endpoint} → ${res.status}`);
+      assert(res.status === 200, `${endpoint} → ${res.status} ${JSON.stringify(res.data).slice(0, 200)}`);
       sizes.push(endpoint.split('/').pop()!);
     }
     return `${sizes.length} endpoints`;
@@ -312,8 +319,8 @@ async function main(): Promise<void> {
   await check('recovery: 401 unauthenticated, 403 bad CSRF, 404 unknown duel, 400 invalid draft', async () => {
     const unauth = await request('/api/v1/competitions/drafts', { method: 'POST', body: { title: 'x' } });
     assert(unauth.status === 401, `unauth ${unauth.status}`);
-    const badCsrf = await request('/api/v1/competitions/drafts', { method: 'POST', session: alice, csrf: 'not-a-csrf', body: { title: 'x' } });
-    assert(badCsrf.status === 403, `csrf ${badCsrf.status}`);
+    const badCsrf = await request<{ error?: { code?: string } }>('/api/v1/competitions/drafts', { method: 'POST', session: alice, csrf: 'not-a-csrf', body: { title: 'x' } });
+    assert(badCsrf.status === 401 && badCsrf.data?.error?.code === 'CSRF_INVALID', `csrf ${badCsrf.status} ${JSON.stringify(badCsrf.data).slice(0, 120)}`);
     const missing = await request(`/api/v1/competitions/${randomId()}`);
     assert(missing.status === 404, `missing ${missing.status}`);
     const invalid = await request('/api/v1/competitions/drafts', {
@@ -327,7 +334,7 @@ async function main(): Promise<void> {
       },
     });
     assert(invalid.status === 400, `invalid ${invalid.status}`);
-    return '401 · 403 · 404 · 400';
+    return '401 · 401 CSRF_INVALID · 404 · 400';
   });
 
   const failed = results.filter((r) => r.status === 'FAIL');

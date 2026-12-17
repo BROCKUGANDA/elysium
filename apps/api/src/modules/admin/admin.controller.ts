@@ -360,7 +360,8 @@ export class AdminController {
     if (deployment && token) {
       try {
         const clients = createAdminChainClients();
-        accruedFees = await readContractValue<string>(clients, 'TreasuryController', 'feesAccrued', [token]);
+        const fees = await readContractValue<bigint>(clients, 'TreasuryController', 'feesAccrued', [token]);
+        accruedFees = fees.toString();
       } catch {
         accruedFees = null;
       }
