@@ -33,7 +33,7 @@
     "@nestjs/websockets": "11.2.14",
     "cookie-parser": "^1.4.7",
     "dotenv": "^16.4.7",
-    "drizzle-orm": "0.44.7",
+    "drizzle-orm": "0.45.2",
     "helmet": "^8.1.0",
     "ioredis": "5.11.1",
     "postgres": "3.4.11",
@@ -42,7 +42,7 @@
     "rxjs": "^7.8.2",
     "socket.io": "4.8.4",
     "viem": "2.58.13",
-    "zod": "3.25.76"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.8",
