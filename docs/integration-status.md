@@ -17,6 +17,7 @@ Checked 2026-12-17 from this environment.
 | HyperCore write lane | Not implemented | Requires an active Elysium upgrade/predeploy and documented interface; never guessed |
 | External exchange adapters | Interface only | Advertised as `CAPABILITY_UNAVAILABLE`; no credential flow exposed |
 | WebSocket gateway | Active | Socket.IO namespace `/live`, session-authenticated rooms |
+| Resend email | Configured via env | Branded HTML/text notification emails from `apps/api/src/common/email.ts`; delivery is skipped with a logged reason when `RESEND_API_KEY` is unset. Addresses are double opt-in (`users.email_verified_at`) and can be opted out in Settings. |
 
 ## Trust notes
 

@@ -56,8 +56,11 @@ cd /opt/elysium && git pull
 set -a && . ./.env && set +a
 pnpm install --frozen-lockfile
 pnpm build
+docker compose -f docker-compose.deploy.yml run --rm elysium-migrate   # only when the schema changed
 docker compose -f docker-compose.deploy.yml restart elysium-api elysium-worker elysium-web
 ```
+
+Do not run `pnpm db:migrate` on the host shell: `DATABASE_URL` points at the Compose service name `elysium-db`, which only resolves inside the Compose network. The one-shot `elysium-migrate` service runs the migration in-network.
 
 ### Environment
 
