@@ -94,6 +94,11 @@
       "address": "0xa01794af74d32fa927490f69f92f5e1061649e15",
       "blockNumber": 36627847,
       "txHash": "0xbc2112a5cb88ce99b0e4b84f77a49500935cfa3d8c2b1e60237619d70dbb7863"
+    },
+    "TournamentEscrow": {
+      "address": "0xa0d777e59cf7688d66ab8772e44e12d12e24fb6b",
+      "blockNumber": 36894114,
+      "txHash": "0x82e61f7266bd2978d005104d8feea93f4d1001d92ef45c96b3df2a25ea1ef3f5"
     }
   },
   "verified": false,
