@@ -48,6 +48,16 @@ export default function SquadDetailPage() {
     }
   };
 
+  const leave = async () => {
+    try {
+      await api(`/api/v1/squads/${params.id}/leave`, { method: 'POST' });
+      notify('Left squad', 'success');
+      await load();
+    } catch (e: unknown) {
+      notify(apiErrorMessage(e), 'error');
+    }
+  };
+
   if (error) return <ErrorBanner message={error} onRetry={() => void load()} />;
   if (!squad) return <div className="space-y-4"><Skeleton className="h-12 w-64" /><Skeleton className="h-48 w-full" /></div>;
   const active = squad.members.filter((m) => m.status === 'ACTIVE');
@@ -60,7 +70,16 @@ export default function SquadDetailPage() {
         eyebrow={`Squad · ${squad.region ?? 'Global'}`}
         title={squad.name}
         sub={squad.description || 'Elysium squad'}
-        actions={!isMember && sessionUser ? <button type="button" className="btn btn-gold" onClick={() => void join()}>Join squad</button> : isMember ? <Badge tone="jade">Member</Badge> : null}
+        actions={
+          !isMember && sessionUser ? (
+            <button type="button" className="btn btn-gold" onClick={() => void join()}>Join squad</button>
+          ) : isMember ? (
+            <div className="flex items-center gap-2">
+              <Badge tone="jade">Member</Badge>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void leave()}>Leave squad</button>
+            </div>
+          ) : null
+        }
       />
       <Panel className="overflow-hidden">
         <div className="border-b border-[var(--border)] px-5 py-4"><div className="eyebrow">Roster ({active.length}/5)</div></div>

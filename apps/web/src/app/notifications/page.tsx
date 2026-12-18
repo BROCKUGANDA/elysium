@@ -41,6 +41,15 @@ export default function NotificationsPage() {
     void load();
   }, [load]);
 
+  const markOne = async (id: string) => {
+    try {
+      await api(`/api/v1/notifications/${id}/read`, { method: 'POST' });
+      await load();
+    } catch (e: unknown) {
+      notify(apiErrorMessage(e), 'error');
+    }
+  };
+
   const markAll = async () => {
     try {
       await api('/api/v1/notifications/read-all', { method: 'POST' });
@@ -75,7 +84,10 @@ export default function NotificationsPage() {
                 <p className="mt-1 text-sm text-silver">{n.body}</p>
                 <div className="mt-1.5 text-[11px] text-muted">{formatDateTime(n.createdAt)}</div>
               </div>
-              {n.href ? <Link href={n.href} className="btn btn-ghost btn-sm shrink-0">Open</Link> : null}
+              <div className="flex shrink-0 items-center gap-2">
+                {!n.read ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => void markOne(n.id)}>Mark read</button> : null}
+                {n.href ? <Link href={n.href} className="btn btn-ghost btn-sm">Open</Link> : null}
+              </div>
             </Panel>
           ))}
         </div>

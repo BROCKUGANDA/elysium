@@ -544,6 +544,12 @@ export class PlatformService {
     return { ok: true };
   }
 
+  async markNotificationRead(userId: string, id: string) {
+    const updated = await getDb().update(notifications).set({ readAt: new Date().toISOString() }).where(and(eq(notifications.id, id), eq(notifications.userId, userId))).returning({ id: notifications.id });
+    if (updated.length === 0) throw new ElysiumHttpException(404, 'NOT_FOUND', 'Notification not found');
+    return { ok: true };
+  }
+
   // ── Discover / social ───────────────────────────────────────────────────
 
   async discover(q: string) {

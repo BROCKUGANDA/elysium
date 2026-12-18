@@ -175,6 +175,13 @@ export class PlatformController {
     return { data: { unread: await this.platform.unreadCount(session.user.id) } };
   }
 
+  @Post('notifications/:id/read')
+  @HttpCode(200)
+  @UseGuards(SessionGuard)
+  async readOne(@CurrentSession() session: SessionContext, @Param('id') id: string) {
+    return { data: await this.platform.markNotificationRead(session.user.id, id) };
+  }
+
   @Post('notifications/read-all')
   @HttpCode(200)
   @UseGuards(SessionGuard)

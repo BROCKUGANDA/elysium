@@ -183,7 +183,7 @@ export function loadConfig(): AppConfig {
     sessionSecret: env('SESSION_SECRET', ''),
     csrfSecret: env('CSRF_SECRET', ''),
     resendApiKey: env('RESEND_API_KEY'),
-    emailFrom: env('EMAIL_FROM', 'ELYSIUM <arena@elysium.aiazimara.com>'),
+    emailFrom: env('EMAIL_FROM', 'ELYSIUM <arena@aiazimara.com>'),
     emailReplyTo: env('EMAIL_REPLY_TO') || null,
     attestorPrivateKey: env('ATTESTOR_PRIVATE_KEY') || null,
     attestorAddresses: env('ATTESTOR_ADDRESSES')

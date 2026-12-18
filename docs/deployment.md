@@ -49,6 +49,8 @@ docker compose -f docker-compose.deploy.yml run --rm elysium-migrate
 docker compose -f docker-compose.deploy.yml run --rm elysium-deploy
 ```
 
+Day-2 restarts must use `restart` (or `docker start`), never `up -d <service>`: the long-running services depend on the one-shot `elysium-deploy` with `service_completed_successfully`, so `up` re-runs it, and a failing deploy job leaves the API and worker stopped.
+
 Rebuild after a code update:
 
 ```bash
