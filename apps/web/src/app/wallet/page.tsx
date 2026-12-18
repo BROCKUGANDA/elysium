@@ -1,60 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import type { Abi, Address } from 'viem';
-import { abiFor } from '@elysium/chain';
 import { useWallet } from '@/lib/wallet';
-import { apiErrorMessage, APP_ENV } from '@/lib/api';
+import { APP_ENV } from '@/lib/api';
+import { useStakeTokenFaucet } from '@/lib/faucet';
 import { EmptyState, ErrorBanner, PageHeader, Panel, Stat } from '@/components/ui';
 import { PageTransition } from '@/components/motion';
 import { formatBaseUnits, formatDateTime, shortAddress } from '@/lib/format';
 
 export default function WalletPage() {
-  const { sessionUser, address, systemConfig, publicClient, writeContract, notify, loadConfig } = useWallet();
+  const { sessionUser, address, systemConfig } = useWallet();
+  const { balance, busy, error, available, claim, refresh } = useStakeTokenFaucet();
   const envLabel = APP_ENV === 'local' ? 'Local Anvil devnet' : APP_ENV === 'testnet' ? 'Elysium testnet 99801' : 'Elysium mainnet 99901';
-  const [balance, setBalance] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!systemConfig) void loadConfig();
-  }, [systemConfig, loadConfig]);
-
-  const loadBalance = useCallback(async () => {
-    if (!systemConfig?.token?.address || !address || !publicClient) return;
-    try {
-      const result = await publicClient.readContract({
-        address: systemConfig.token.address as Address,
-        abi: abiFor('TestnetStakeToken') as Abi,
-        functionName: 'balanceOf',
-        args: [address],
-      });
-      setBalance((result as bigint).toString());
-      setError(null);
-    } catch (e: unknown) {
-      setError(apiErrorMessage(e));
-    }
-  }, [systemConfig, address, publicClient]);
-
-  useEffect(() => {
-    void loadBalance();
-  }, [loadBalance]);
-
-  const claimFaucet = async () => {
-    if (!address || !systemConfig?.contracts.testnetFaucet || !publicClient) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const hash = await writeContract(abiFor('TestnetFaucet') as Abi, systemConfig.contracts.testnetFaucet as Address, 'claimFor', [address]);
-      notify(`Testnet tUSDC claimed: ${shortAddress(hash)}`, 'success');
-      setTimeout(() => void loadBalance(), 1500);
-    } catch (e: unknown) {
-      setError(apiErrorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   if (!sessionUser || !address) {
     return (
@@ -79,10 +36,10 @@ export default function WalletPage() {
             <Stat label="Network" value={systemConfig ? `Chain ${systemConfig.chainId}` : '…'} icon="league" sub={systemConfig?.rpcUrl ?? ''} />
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
-            <button type="button" className="btn btn-gold" disabled={busy || !systemConfig?.contracts.testnetFaucet} onClick={() => void claimFaucet()}>{busy ? 'Claiming…' : 'Claim testnet tUSDC'}</button>
-            <button type="button" className="btn btn-ghost" onClick={() => void loadBalance()}>Refresh balance</button>
+            <button type="button" className="btn btn-gold" disabled={busy || !available} onClick={() => void claim()}>{busy ? 'Claiming…' : 'Claim testnet tUSDC'}</button>
+            <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Refresh balance</button>
           </div>
-          {!systemConfig?.contracts.testnetFaucet ? <p className="mt-3 text-[11px] text-muted">Faucet is unavailable in this environment. In testnet mode claim via the deployed testnet faucet; only testnet tUSDC is ever used.</p> : null}
+          {!available ? <p className="mt-3 text-[11px] text-muted">Faucet is unavailable in this environment or disabled by feature flag. In testnet mode claim via the deployed testnet faucet; only testnet tUSDC is ever used.</p> : null}
         </Panel>
         <div className="space-y-5">
           <Panel className="p-5">

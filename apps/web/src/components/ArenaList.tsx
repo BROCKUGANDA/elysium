@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { ArenaFaucet } from './ArenaFaucet';
 import { CompetitionCard } from './CompetitionCard';
 import { EmptyState, ErrorBanner, PageHeader, Skeleton } from './ui';
 import { api, apiErrorMessage } from '@/lib/api';
@@ -75,6 +76,8 @@ export function ArenaList({ variant = 'arena' }: { variant?: 'arena' | 'live' | 
           ) : null
         }
       />
+
+      {variant === 'arena' ? <ArenaFaucet /> : null}
 
       {variant === 'arena' ? (
         <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter competitions">
