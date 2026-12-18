@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { Providers } from '@/components/providers';
+import { ApiActivityBar } from '@/components/ApiActivityBar';
 import { Footer, Header } from '@/components/header';
 import { JsonLd } from '@/components/json-ld';
 import {
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <JsonLd data={websiteJsonLd()} />
         <JsonLd data={softwareApplicationJsonLd()} />
         <Providers>
+          <ApiActivityBar />
           <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-gold focus:px-4 focus:py-2 focus:text-obsidian">
             Skip to content
           </a>

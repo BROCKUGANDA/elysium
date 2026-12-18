@@ -22,7 +22,35 @@ interface ApiEnvelope<T> {
   meta?: Record<string, unknown>;
 }
 
+type ApiActivityListener = (pending: number) => void;
+let pendingRequests = 0;
+const activityListeners = new Set<ApiActivityListener>();
+
+function notifyApiActivity(): void {
+  for (const listener of activityListeners) listener(pendingRequests);
+}
+
+/** Subscribe to the number of in-flight API requests (drives the global loading bar). */
+export function subscribeToApiActivity(listener: ApiActivityListener): () => void {
+  activityListeners.add(listener);
+  listener(pendingRequests);
+  return () => {
+    activityListeners.delete(listener);
+  };
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+  pendingRequests += 1;
+  notifyApiActivity();
+  try {
+    return await request<T>(path, init);
+  } finally {
+    pendingRequests -= 1;
+    notifyApiActivity();
+  }
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set('accept', 'application/json');
   if (init.body !== undefined && !(init.body instanceof FormData)) headers.set('content-type', 'application/json');
