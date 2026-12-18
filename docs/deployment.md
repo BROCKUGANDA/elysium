@@ -62,6 +62,13 @@ docker compose -f docker-compose.deploy.yml restart elysium-api elysium-worker e
 
 Do not run `pnpm db:migrate` on the host shell: `DATABASE_URL` points at the Compose service name `elysium-db`, which only resolves inside the Compose network. The one-shot `elysium-migrate` service runs the migration in-network.
 
+Contract addresses are read from the `elysium-deployments` named volume mounted at `/app/deployments`, not from the checkout. After changing `deployments/<chainId>.json`, copy it into a running container and restart the consumers:
+
+```bash
+docker compose -f docker-compose.deploy.yml exec -T elysium-api sh -c 'cat > /app/deployments/99801.json' < deployments/99801.json
+docker compose -f docker-compose.deploy.yml restart elysium-api elysium-worker
+```
+
 ### Environment
 
 `.env` lives only on the server (mode `0600`) and is never committed. It contains the public URLs, internal database/Redis/RPC URLs, session and CSRF secrets, the local attestor key, and the Postgres password for Compose. `NEXT_PUBLIC_*` values are inlined at build time, so the web app must be rebuilt after changing the public API URL.
