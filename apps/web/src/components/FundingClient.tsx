@@ -90,6 +90,7 @@ export function FundingClient() {
           <p className="mt-2 text-[11px] leading-relaxed text-muted">Signing in is free and off-chain. Claims, approvals and entries are on-chain Elysium transactions and need a little HYPE for gas.</p>
           <div className="mt-3 grid gap-2">
             {isTestnet ? <ExternalAction href={GAS_FAUCET} label="Elysium testnet HYPE faucet" /> : null}
+            <ExternalAction href="https://elysium.kinetiq.xyz/docs/token-bridging-on-elysium" label="Bridge HYPE & tokens to Elysium" />
             <Link className="btn btn-ghost btn-sm justify-between" href="/wallet">
               <span>Wallet overview</span>
               <span aria-hidden="true" className="text-gold">→</span>

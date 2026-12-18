@@ -30,20 +30,40 @@ Source of truth: `deployments/99801.json`. Roles are held by the deployer admin,
 
 ## Elysium ecosystem contracts
 
-Published in the Elysium docs ([contract addresses](https://elysium.kinetiq.xyz/docs/contract-addresses)). Checked against the testnet RPC on 2026-12-18:
+Published in the Elysium docs ([contract addresses](https://elysium.kinetiq.xyz/docs/contract-addresses)). Bytecode checked against both Elysium RPCs on 2026-12-18 (`0x` means absent, non-empty code means deployed):
 
-| Contract | Address | On testnet |
-|---|---|---|
-| Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` | Present (canonical) |
-| Permit2 | `0x000000000022D473030F116dDEE9F6B43aC78BA3` | Present (canonical) |
-| CreateX | `0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed` | Present (canonical) |
-| Safe 1.3.0 (GnosisSafeL2, proxy factory) | `0x3E5c63644E683549055b9Be8653de26E0B4CD36E`, `0xa6B71E26C5e0845f74c812102Ca7114b6a896AB2` | Present (canonical) |
-| Disperse | `0xd15fE25eD0Dba12fE05e7029C88b10C25e8880E3` | Absent on testnet |
-| USDC | `0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65` | Mainnet only |
-| WHYPE | `0xbA876237B0F021A6c6D852d6c26E107997cC5E81` | Mainnet only |
-| Gateway router / bridge | `0x61EbbC3A29f1970aF2Ce862bA9c5364832E14d17` and the HyperEVM contracts listed in the docs | Mainnet only |
+| Contract | Address | Testnet 99801 | Mainnet 99901 |
+|---|---|---|---|
+| Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` | Present (canonical) | Present (canonical) |
+| Permit2 | `0x000000000022D473030F116dDEE9F6B43aC78BA3` | Present (canonical) | Present (canonical) |
+| CreateX | `0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed` | Present (canonical) | Present (canonical) |
+| Safe 1.3.0 GnosisSafeL2 | `0x3E5c63644E683549055b9Be8653de26E0B4CD36E` | Present (canonical) | Present (canonical) |
+| Safe proxy factory | `0xa6B71E26C5e0845f74c812102Ca7114b6a896AB2` | Present (canonical) | Present (canonical) |
+| Disperse | `0xd15fE25eD0Dba12fE05e7029C88b10C25e8880E3` | Absent | Present |
+| USDC | `0xb47c4C8F73F009CC0C0d3f92B388d13E293F0B65` | Absent | Present |
+| WHYPE | `0xbA876237B0F021A6c6D852d6c26E107997cC5E81` | Absent | Present |
+| Gateway router | `0x61EbbC3A29f1970aF2Ce862bA9c5364832E14d17` | Absent | Present |
+
+The bridge contracts on HyperEVM are in the docs table; ELYSIUM links to them rather than duplicating the list in code.
 
 ELYSIUM does not depend on the bridge or the mainnet tokens at runtime: arena stakes use tUSDC on testnet and HyperCore trading uses the trader's own HyperCore USDC margin. The canonical Multicall3, Permit2 and Safe deployments are available if a future flow needs batched reads, permit approvals or treasury custody.
+
+## Bridging funds to Elysium
+
+From the [token bridging docs](https://elysium.kinetiq.xyz/docs/token-bridging-on-elysium):
+
+| Route | Direction | Mechanism |
+|---|---|---|
+| Native HYPE | HyperEVM ↔ Elysium | Native value both ways, no wrapper or token contract |
+| Canonical bridge | HyperEVM → Elysium | Lock on HyperEVM, mint a 1:1 representation on Elysium |
+| Mirror bridge | Elysium → HyperEVM | Lock on Elysium, mint a 1:1 mirror on HyperEVM (one-time two-transaction setup) |
+| Core linkage | HyperEVM ↔ HyperCore | Deposit-wallet escrow credited by HyperCore |
+
+Fee-on-transfer and rebasing tokens are not supported. Bridged funds and withdrawals follow the rollup's optimistic challenge period (about 24 hours on mainnet); plan funding accordingly.
+
+## HyperCore read and write adapters
+
+`El1ReadProvider` is probe-gated: it reads `var/probes/el1read.json` and fails closed unless the official quickstart ABI has been verified. No EL1Read quickstart is published today (`/docs/el1read` redirects to the overview), so the provider has no generated adapter and the market service uses the explicitly labelled HyperCore testnet Info API for the venue plane. Calldata is never guessed.
 
 ## HyperCore write lane
 
