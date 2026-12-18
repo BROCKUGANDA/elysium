@@ -21,6 +21,7 @@ const names = [
   ['ReputationRegistry', 'ReputationRegistry'],
   ['SeasonManager', 'SeasonManager'],
   ['TournamentRegistry', 'TournamentRegistry'],
+  ['TournamentEscrow', 'TournamentEscrow'],
   ['ElysiumCompetitionFactory', 'ElysiumCompetitionFactory'],
   ['TestnetStakeToken', 'TestnetStakeToken'],
   ['TestnetFaucet', 'TestnetFaucet'],

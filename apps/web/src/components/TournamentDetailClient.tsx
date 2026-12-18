@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, apiErrorMessage } from '@/lib/api';
 import { useWallet } from '@/lib/wallet';
-import type { TournamentDetail } from '@/lib/types';
+import type { TournamentDetail, TransactionPlan } from '@/lib/types';
 import { formatBaseUnits, formatDateTime, formatDuration, statusLabel } from '@/lib/format';
 import { Badge, EmptyState, ErrorBanner, Panel, SectionHeader, Skeleton, StatusBadge } from '@/components/ui';
 import { Glyph } from '@/components/glyphs/Glyph';
@@ -17,11 +17,12 @@ interface BracketShape {
 }
 
 export function TournamentDetailClient({ id }: { id: string }) {
-  const { sessionUser, notify } = useWallet();
+  const { sessionUser, sendPlan, notify } = useWallet();
   const [t, setT] = useState<TournamentDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [placements, setPlacements] = useState<Record<number, string>>({});
 
   const load = useCallback(async () => {
     try {
@@ -52,6 +53,56 @@ export function TournamentDetailClient({ id }: { id: string }) {
     }
   };
 
+  const register = async () => {
+    setBusy('register');
+    setError(null);
+    try {
+      const result = await api<{ registered: boolean; pending?: boolean; plan?: TransactionPlan }>(`/api/v1/tournaments/${id}/register`, { method: 'POST' });
+      if (result.plan) {
+        const hash = await sendPlan(result.plan);
+        await api(`/api/v1/tournaments/${id}/register/confirm`, { method: 'POST', body: JSON.stringify({ txHash: hash }) });
+      }
+      notify('Registered for the tournament', 'success');
+      await load();
+    } catch (e: unknown) {
+      setError(apiErrorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const finalizeTournament = async () => {
+    setBusy('finalize');
+    setError(null);
+    try {
+      const payload = Object.entries(placements)
+        .filter(([, participantId]) => participantId.length > 0)
+        .map(([place, participantId]) => ({ place: Number(place), participantId }));
+      await api(`/api/v1/tournaments/${id}/finalize`, { method: 'POST', body: JSON.stringify({ placements: payload }) });
+      notify('Prize pool paid to the placements', 'success');
+      await load();
+    } catch (e: unknown) {
+      setError(apiErrorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const cancelTournament = async () => {
+    if (!window.confirm('Cancel this tournament and refund every registered entrant?')) return;
+    setBusy('cancel');
+    setError(null);
+    try {
+      await api(`/api/v1/tournaments/${id}/cancel`, { method: 'POST' });
+      notify('Tournament cancelled and entries refunded', 'success');
+      await load();
+    } catch (e: unknown) {
+      setError(apiErrorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (loading) return <div className="space-y-4"><Skeleton className="h-12 w-72" /><Skeleton className="h-48 w-full" /><Skeleton className="h-64 w-full" /></div>;
   if (error && !t) return <ErrorBanner message={error} onRetry={() => void load()} />;
   if (!t) return <EmptyState icon="tournament" title="Tournament not found" body="The championship may have been removed." />;
@@ -65,6 +116,7 @@ export function TournamentDetailClient({ id }: { id: string }) {
   };
   const alreadyIn = Boolean(sessionUser && t.participants.some((p) => p.userId === sessionUser.id && p.status !== 'WITHDRAWN'));
   const isOrganizer = Boolean(sessionUser && t.organizerId === sessionUser.id);
+  const canSettle = isOrganizer && t.status !== 'FINALIZED' && t.status !== 'CANCELLED';
   const canRegister = t.status === 'REGISTRATION' && Boolean(sessionUser) && !alreadyIn && t.participantCount < t.maxParticipants;
   const canGenerate = isOrganizer && !t.bracketHash && t.status === 'REGISTRATION' && t.participantCount >= 2;
 
@@ -86,8 +138,8 @@ export function TournamentDetailClient({ id }: { id: string }) {
         </div>
         <div className="flex flex-wrap gap-2">
           {canRegister ? (
-            <button type="button" className="btn btn-gold" disabled={busy === 'register'} onClick={() => void action('register', () => api(`/api/v1/tournaments/${id}/register`, { method: 'POST' }), 'Registered for the tournament')}>
-              <Glyph name="tournament" size={16} /> {busy === 'register' ? 'Registering…' : 'Register'}
+            <button type="button" className="btn btn-gold" disabled={busy === 'register'} onClick={() => void register()}>
+              <Glyph name="tournament" size={16} /> {busy === 'register' ? 'Registering…' : t.entryAmountBaseUnits !== '0' ? 'Register & stake' : 'Register'}
             </button>
           ) : null}
           {canGenerate ? (
@@ -100,6 +152,36 @@ export function TournamentDetailClient({ id }: { id: string }) {
         </div>
       </div>
       {error ? <div className="mb-5"><ErrorBanner message={error} /></div> : null}
+
+      {canSettle ? (
+        <Panel className="mb-5 p-5">
+          <SectionHeader eyebrow="Organizer" title="Settle the entry pool" sub="Entry stakes are escrowed on Elysium. Finalize to pay the placement schedule, or cancel to refund every registered entrant." />
+          {t.placementSchedule.length > 0 && t.participants.some((p) => p.status === 'REGISTERED') ? (
+            <div className="space-y-2">
+              {[...t.placementSchedule].sort((a, b) => a.place - b.place).map((slot) => (
+                <label key={slot.place} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="text-silver">Place {slot.place} · {(slot.bps / 100).toFixed(0)}% of the pool</span>
+                  <select className="field !w-56" value={placements[slot.place] ?? ''} onChange={(e) => setPlacements((current) => ({ ...current, [slot.place]: e.target.value }))}>
+                    <option value="">Select participant</option>
+                    {t.participants.filter((p) => p.status === 'REGISTERED').map((p) => (
+                      <option key={p.id} value={p.id}>@{p.handle}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button type="button" className="btn btn-gold btn-sm" disabled={busy === 'finalize'} onClick={() => void finalizeTournament()}>{busy === 'finalize' ? 'Paying…' : 'Finalize & pay placements'}</button>
+                <button type="button" className="btn btn-ghost btn-sm" disabled={busy === 'cancel'} onClick={() => void cancelTournament()}>{busy === 'cancel' ? 'Refunding…' : 'Cancel & refund'}</button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs text-muted">Register at least one entrant before settling.</p>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={busy === 'cancel'} onClick={() => void cancelTournament()}>{busy === 'cancel' ? 'Refunding…' : 'Cancel tournament'}</button>
+            </div>
+          )}
+        </Panel>
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-4">
         <div className="panel-flat p-4"><div className="label">Starts</div><div className="text-sm text-ink">{formatDateTime(t.startsAt)}</div></div>

@@ -20,6 +20,7 @@ import { api, apiErrorMessage, APP_ENV, setStoredCsrf } from './api';
 import type { SessionUser, SystemConfig, TransactionPlan } from './types';
 
 const CHAIN_ENV = process.env.NEXT_PUBLIC_CHAIN_ENV || 'local';
+const WALLETCONNECT_PROJECT_ID = process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? '';
 const RPC_URL = CHAIN_ENV === 'testnet' ? process.env.NEXT_PUBLIC_ELYSIUM_RPC_URL || 'https://testnet-rpc.elysium.kinetiq.xyz' : 'http://127.0.0.1:8545';
 
 const activeChain: Chain = defineChain({
@@ -53,6 +54,18 @@ interface Eip1193Provider {
   request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
 }
 
+interface Eip6963ProviderInfo {
+  uuid: string;
+  name: string;
+  icon: string;
+  rdns: string;
+}
+
+interface Eip6963Announcement {
+  info: Eip6963ProviderInfo;
+  provider: Eip1193Provider;
+}
+
 declare global {
   interface Window {
     ethereum?: Eip1193Provider;
@@ -67,6 +80,10 @@ interface WalletContextValue {
   localAccounts: Array<{ label: string; hint: string; address: Address }>;
   connecting: boolean;
   walletKind: 'local' | 'injected' | null;
+  wallets: Array<{ id: string; name: string; icon: string }>;
+  walletConnectAvailable: boolean;
+  connectWallet: (id: string) => Promise<void>;
+  connectWalletConnect: () => Promise<void>;
   publicClient: PublicClient;
   walletClient: WalletClient | null;
   systemConfig: SystemConfig | null;
@@ -94,6 +111,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [connecting, setConnecting] = useState(false);
   const [systemConfig, setSystemConfig] = useState<SystemConfig | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const [wallets, setWallets] = useState<Array<{ id: string; name: string; icon: string }>>([]);
+  const announcedProviders = useRef(new Map<string, Eip1193Provider>());
   const toastCounter = useRef(0);
 
   const notify = useCallback((message: string, tone: ToastItem['tone'] = 'info') => {
@@ -150,6 +169,18 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     void loadConfig();
   }, [refreshSession, loadConfig]);
 
+  useEffect(() => {
+    const onAnnounce = (event: Event) => {
+      const detail = (event as CustomEvent<Eip6963Announcement>).detail;
+      if (!detail?.info?.uuid || announcedProviders.current.has(detail.info.uuid)) return;
+      announcedProviders.current.set(detail.info.uuid, detail.provider);
+      setWallets((current) => [...current, { id: detail.info.uuid, name: detail.info.name, icon: detail.info.icon }]);
+    };
+    window.addEventListener('eip6963:announceProvider', onAnnounce);
+    window.dispatchEvent(new Event('eip6963:requestProvider'));
+    return () => window.removeEventListener('eip6963:announceProvider', onAnnounce);
+  }, []);
+
   const connectLocal = useCallback(async (index: number) => {
     const option = LOCAL_DERIVED[index];
     if (!option) throw new Error('Local dev account not available');
@@ -165,12 +196,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, [finishSignIn, notify]);
 
-  const connectInjected = useCallback(async () => {
-    const provider = typeof window !== 'undefined' ? window.ethereum : undefined;
-    if (!provider) {
-      notify('No injected EVM wallet found. Install a browser wallet configured for Elysium testnet.', 'error');
-      return;
-    }
+  const connectProvider = useCallback(async (provider: Eip1193Provider) => {
     setConnecting(true);
     try {
       const accounts = (await provider.request({ method: 'eth_requestAccounts' })) as string[];
@@ -199,6 +225,51 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       setConnecting(false);
     }
   }, [finishSignIn, notify]);
+
+  const connectInjected = useCallback(async () => {
+    const discovered = announcedProviders.current.values().next().value;
+    const provider = discovered ?? (typeof window !== 'undefined' ? window.ethereum : undefined);
+    if (!provider) {
+      notify('No injected EVM wallet found. Install a browser wallet configured for Elysium testnet.', 'error');
+      return;
+    }
+    await connectProvider(provider);
+  }, [connectProvider, notify]);
+
+  const connectWallet = useCallback(async (id: string) => {
+    const provider = announcedProviders.current.get(id);
+    if (!provider) {
+      notify('That wallet is no longer available. Reopen the dialog to rediscover it.', 'error');
+      return;
+    }
+    await connectProvider(provider);
+  }, [connectProvider, notify]);
+
+  const connectWalletConnect = useCallback(async () => {
+    if (WALLETCONNECT_PROJECT_ID.length === 0) {
+      notify('WalletConnect needs NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID', 'error');
+      return;
+    }
+    setConnecting(true);
+    try {
+      // WalletConnect plus its QR modal are heavy and only needed on this explicit
+      // action, so they are loaded on demand instead of in every page bundle.
+      const { EthereumProvider } = await import('@walletconnect/ethereum-provider');
+      const provider = await EthereumProvider.init({
+        projectId: WALLETCONNECT_PROJECT_ID,
+        chains: [activeChain.id],
+        optionalChains: [activeChain.id],
+        showQrModal: true,
+        metadata: { name: 'ELYSIUM', description: 'Evidence-backed trading arenas', url: window.location.origin, icons: [`${window.location.origin}/icon.png`] },
+      });
+      await provider.connect();
+      await connectProvider(provider);
+    } catch (error: unknown) {
+      notify(apiErrorMessage(error), 'error');
+    } finally {
+      setConnecting(false);
+    }
+  }, [connectProvider, notify]);
 
   const disconnect = useCallback(async () => {
     try {
@@ -270,6 +341,10 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       localAccounts: LOCAL_DERIVED.map((a) => ({ label: a.label, hint: a.hint, address: a.address })),
       connecting,
       walletKind,
+      wallets,
+      walletConnectAvailable: WALLETCONNECT_PROJECT_ID.length > 0,
+      connectWallet,
+      connectWalletConnect,
       publicClient,
       walletClient,
       systemConfig,
@@ -283,7 +358,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       signMessage,
       notify,
     }),
-    [sessionUser, address, connecting, walletKind, walletClient, systemConfig, connectLocal, connectInjected, disconnect, refreshSession, loadConfig, sendPlan, writeContract, signMessage, notify],
+    [sessionUser, address, connecting, walletKind, wallets, connectLocal, connectInjected, connectWallet, connectWalletConnect, walletClient, systemConfig, disconnect, refreshSession, loadConfig, sendPlan, writeContract, signMessage, notify],
   );
 
   return (

@@ -336,6 +336,9 @@ importers:
       '@tanstack/react-query':
         specifier: ^5.90.0
         version: 5.108.7(@types/react@19.3.4)(react@19.1.10)
+      '@walletconnect/ethereum-provider':
+        specifier: 2.21.1
+        version: 2.21.1(@types/react@19.3.4)(bufferutil@4.2.0)(ioredis@5.11.1(supports-color@8.1.1))(react@19.1.10)(typescript@5.8.3)(utf-8-validate@5.0.10)(zod@4.6.7)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1

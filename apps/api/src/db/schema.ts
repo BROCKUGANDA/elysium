@@ -605,6 +605,7 @@ export const tournaments = pgTable(
     endedAt: ts('ended_at'),
     entryAmountBaseUnits: numeric('entry_amount_base_units', { precision: 38, scale: 0 }).notNull().default('0'),
     entryToken: text('entry_token'),
+    escrowId: numeric('escrow_id', { precision: 78, scale: 0 }),
     allowedAssets: jsonb('allowed_assets').$type<string[]>().notNull().default([]),
     durationSeconds: integer('duration_seconds').notNull(),
     leverageCap: integer('leverage_cap').notNull().default(5),
@@ -634,10 +635,26 @@ export const tournamentParticipants = pgTable(
     status: text('status').notNull().default('REGISTERED'),
     groupName: text('group_name'),
     entryTxHash: text('entry_tx_hash'),
+    entryWallet: text('entry_wallet'),
     joinedAt: ts('joined_at').notNull().defaultNow(),
     createdAt: now(),
   },
   (t) => [uniqueIndex('tournament_participants_unique').on(t.tournamentId, t.userId)],
+);
+
+export const tournamentPayouts = pgTable(
+  'tournament_payouts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tournamentId: uuid('tournament_id').notNull().references(() => tournaments.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    userId: uuid('user_id').references(() => users.id),
+    place: integer('place'),
+    amountBaseUnits: numeric('amount_base_units', { precision: 38, scale: 0 }).notNull(),
+    txHash: text('tx_hash').notNull(),
+    createdAt: now(),
+  },
+  (t) => [index('tournament_payouts_tournament_idx').on(t.tournamentId)],
 );
 
 export const tournamentRounds = pgTable('tournament_rounds', {

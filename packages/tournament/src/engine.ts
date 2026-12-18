@@ -868,3 +868,22 @@ export function championId(bracket: Bracket): string | null {
 export function roundIsComplete(bracket: Bracket, round: number, stage: string): boolean {
   return roundRobinComplete(Object.values(bracket.matches), round, stage);
 }
+
+/**
+ * Splits a prize pool by placement basis points. Rounding dust goes to first
+ * place so the allocation always sums to the pool exactly.
+ */
+export function allocatePrizePool(schedule: Array<{ place: number; bps: number }>, pool: bigint): Map<number, bigint> {
+  const items = [...schedule].sort((a, b) => a.place - b.place);
+  const allocation = new Map<number, bigint>();
+  let allocated = 0n;
+  for (const item of items) {
+    const amount = (pool * BigInt(item.bps)) / 10000n;
+    allocation.set(item.place, amount);
+    allocated += amount;
+  }
+  if (allocated > pool) throw new Error('Placement basis points exceed the prize pool');
+  const first = items[0];
+  if (first) allocation.set(first.place, (allocation.get(first.place) ?? 0n) + (pool - allocated));
+  return allocation;
+}

@@ -173,6 +173,19 @@ export const TournamentCreateSchema = z.object({
 });
 export type TournamentCreateInput = z.infer<typeof TournamentCreateSchema>;
 
+export const TournamentRegisterConfirmSchema = z.object({
+  txHash: Bytes32Schema,
+});
+export type TournamentRegisterConfirmInput = z.infer<typeof TournamentRegisterConfirmSchema>;
+
+export const TournamentFinalizeSchema = z.object({
+  placements: z
+    .array(z.object({ participantId: z.uuid(), place: z.number().int().min(1).max(64) }))
+    .min(1)
+    .max(16),
+});
+export type TournamentFinalizeInput = z.infer<typeof TournamentFinalizeSchema>;
+
 export const SpectatorMessageSchema = z.object({
   body: z.string().trim().min(1).max(280),
 });

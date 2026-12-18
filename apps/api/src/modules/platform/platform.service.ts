@@ -1,17 +1,21 @@
 import { Injectable } from '@nestjs/common';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { and, desc, eq, gte, ilike, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, ilike, inArray, ne, or, sql } from 'drizzle-orm';
+import { decodeEventLog, encodeFunctionData, keccak256, toHex, type Address, type Hex } from 'viem';
+import { abiFor, contractAddress } from '@elysium/chain';
 import { randomUUID } from 'node:crypto';
 import {
   SpectatorMessageSchema,
   TournamentCreateSchema,
+  TournamentFinalizeSchema,
+  TournamentRegisterConfirmSchema,
   canonicalJson,
   hashCanonical,
   type TournamentCreateInput,
   type TournamentFormat,
 } from '@elysium/shared';
-import { generateBracket } from '@elysium/tournament';
+import { allocatePrizePool, generateBracket } from '@elysium/tournament';
 import { loadConfig } from '../../config.js';
 import { getDb } from '../../db/client.js';
 import {
@@ -29,16 +33,19 @@ import {
   tournamentBrackets,
   tournamentMatches,
   tournamentParticipants,
+  tournamentPayouts,
   tournamentRounds,
   tournaments,
   traderProfiles,
   users,
+  wallets,
   type TournamentRow,
 } from '../../db/schema.js';
 import { ElysiumHttpException, parseInput } from '../../common/http.js';
 import { emitEvent } from '../../common/outbox.js';
 import type { SessionContext } from '../../common/session.js';
 import { ChainTimeService } from '../../common/chain-time.service.js';
+import { createChainClients, requireDeployment, sendContractTx } from '../../common/chain.js';
 import { checkFeature } from '../../common/features.js';
 
 const asJson = (value: unknown): Record<string, unknown> => JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
@@ -297,6 +304,29 @@ export class PlatformService {
     };
   }
 
+  /** Deterministic uint256 escrow key for a tournament id. */
+  private async escrowIdFor(t: TournamentRow): Promise<string> {
+    if (t.escrowId !== null) return t.escrowId;
+    const escrowId = BigInt(keccak256(toHex(t.id))).toString();
+    await getDb().update(tournaments).set({ escrowId, updatedAt: new Date().toISOString() }).where(eq(tournaments.id, t.id));
+    return escrowId;
+  }
+
+  private tournamentJunctions(): { escrow: Address; token: Address } {
+    const deployment = requireDeployment();
+    const escrow = contractAddress(deployment, 'TournamentEscrow') as Address | null;
+    const token = contractAddress(deployment, 'TestnetStakeToken') as Address | null;
+    if (!escrow || !token) throw new ElysiumHttpException(503, 'RPC_UNAVAILABLE', 'TournamentEscrow or stake token missing from deployment');
+    return { escrow, token };
+  }
+
+  private async walletForUser(userId: string): Promise<Address> {
+    const rows = await getDb().select({ address: wallets.address, primary: wallets.isPrimary }).from(wallets).where(eq(wallets.userId, userId));
+    const match = rows.find((row) => row.primary) ?? rows[0];
+    if (!match) throw new ElysiumHttpException(409, 'CONFLICT', 'Participant has no wallet address');
+    return match.address as Address;
+  }
+
   async registerForTournament(session: SessionContext, id: string) {
     const db = getDb();
     const t = (await db.select().from(tournaments).where(eq(tournaments.id, id)).limit(1))[0];
@@ -304,20 +334,171 @@ export class PlatformService {
     if (t.status !== 'REGISTRATION') throw new ElysiumHttpException(409, 'INVALID_TRANSITION', `Tournament is ${t.status}`);
     const nowMs = await this.time.nowMs();
     if (nowMs >= Date.parse(t.registrationEndsAt)) throw new ElysiumHttpException(409, 'CONFLICT', 'Registration has closed');
-    const count = (await db.select().from(tournamentParticipants).where(and(eq(tournamentParticipants.tournamentId, id), eq(tournamentParticipants.status, 'REGISTERED')))).length;
+    const count = (await db.select().from(tournamentParticipants).where(and(eq(tournamentParticipants.tournamentId, id), inArray(tournamentParticipants.status, ['PENDING', 'REGISTERED'])))).length;
     if (count >= t.maxParticipants) throw new ElysiumHttpException(409, 'CONFLICT', 'Tournament is full');
     const existing = (await db.select().from(tournamentParticipants).where(and(eq(tournamentParticipants.tournamentId, id), eq(tournamentParticipants.userId, session.user.id))).limit(1))[0];
-    if (existing) throw new ElysiumHttpException(409, 'ALREADY_JOINED', 'Already registered for this tournament');
+    if (existing && existing.status !== 'PENDING') throw new ElysiumHttpException(409, 'ALREADY_JOINED', 'Already registered for this tournament');
+    if (existing?.entryTxHash) throw new ElysiumHttpException(409, 'CONFLICT', 'A registration deposit is already pending confirmation');
     const profile = (await db.select().from(traderProfiles).where(eq(traderProfiles.userId, session.user.id)).limit(1))[0];
-    await db.insert(tournamentParticipants).values({
-      tournamentId: id,
-      userId: session.user.id,
-      handle: session.user.handle,
-      rating: profile?.rating ?? '1200',
-      region: session.user.region,
-      status: 'REGISTERED',
-    });
+    if (!existing) {
+      await db.insert(tournamentParticipants).values({
+        tournamentId: id,
+        userId: session.user.id,
+        handle: session.user.handle,
+        rating: profile?.rating ?? '1200',
+        region: session.user.region,
+        status: 'PENDING',
+      });
+    }
+    const entry = BigInt(t.entryAmountBaseUnits);
+    if (entry === 0n) {
+      await db.update(tournamentParticipants).set({ status: 'REGISTERED' }).where(and(eq(tournamentParticipants.tournamentId, id), eq(tournamentParticipants.userId, session.user.id)));
+      return { registered: true, tournamentId: id };
+    }
+    const { escrow, token } = this.tournamentJunctions();
+    const entryToken = (t.entryToken ?? token) as Address;
+    const escrowId = await this.escrowIdFor(t);
+    const config = loadConfig();
+    const plan = {
+      to: escrow,
+      data: encodeFunctionData({ abi: abiFor('TournamentEscrow'), functionName: 'deposit', args: [BigInt(escrowId), entryToken, entry] }),
+      value: '0',
+      chainId: config.chainId,
+      description: `Register for "${t.title}" and lock ${Number(entry) / 10 ** 6} tUSDC`,
+      approval: { token: entryToken, spender: escrow, amount: t.entryAmountBaseUnits },
+    };
+    return { registered: false, pending: true, tournamentId: id, plan };
+  }
+
+  async confirmTournamentRegistration(session: SessionContext, id: string, body: unknown) {
+    const input = parseInput(TournamentRegisterConfirmSchema, body);
+    const db = getDb();
+    const t = (await db.select().from(tournaments).where(eq(tournaments.id, id)).limit(1))[0];
+    if (!t) throw new ElysiumHttpException(404, 'NOT_FOUND', 'Tournament not found');
+    const participant = (await db.select().from(tournamentParticipants).where(and(eq(tournamentParticipants.tournamentId, id), eq(tournamentParticipants.userId, session.user.id))).limit(1))[0];
+    if (!participant) throw new ElysiumHttpException(404, 'NOT_FOUND', 'Register first to create a deposit');
+    if (participant.status === 'REGISTERED') return { registered: true, tournamentId: id };
+    if (participant.status !== 'PENDING') throw new ElysiumHttpException(409, 'INVALID_TRANSITION', `Registration is ${participant.status}`);
+    const { escrow, token } = this.tournamentJunctions();
+    const escrowId = await this.escrowIdFor(t);
+    const entryToken = (t.entryToken ?? token) as Address;
+    const entry = BigInt(t.entryAmountBaseUnits);
+    const clients = createChainClients();
+    const receipt = await clients.publicClient.getTransactionReceipt({ hash: input.txHash as Hex });
+    if (!receipt) throw new ElysiumHttpException(409, 'CONFLICT', 'Deposit transaction is not confirmed on chain');
+    if (receipt.status !== 'success') throw new ElysiumHttpException(409, 'CONFLICT', 'Deposit transaction reverted');
+    const wallet = session.user.walletAddress.toLowerCase();
+    let depositor: string | null = null;
+    for (const log of receipt.logs) {
+      if (log.address.toLowerCase() !== escrow.toLowerCase()) continue;
+      try {
+        const decoded = decodeEventLog({ abi: abiFor('TournamentEscrow'), eventName: 'EntryDeposited', data: log.data, topics: log.topics });
+        const args: unknown = decoded.args;
+        if (typeof args !== 'object' || args === null) continue;
+        if (!('tournamentId' in args) || !('token' in args) || !('from' in args) || !('amount' in args)) continue;
+        const { tournamentId, token: loggedToken, from, amount } = args;
+        if (typeof tournamentId !== 'bigint' || typeof loggedToken !== 'string' || typeof from !== 'string' || typeof amount !== 'bigint') continue;
+        if (tournamentId === BigInt(escrowId) && loggedToken.toLowerCase() === entryToken.toLowerCase() && from.toLowerCase() === wallet && amount >= entry) {
+          depositor = from;
+          break;
+        }
+      } catch {
+        // not a TournamentEscrow event
+      }
+    }
+    if (depositor === null) throw new ElysiumHttpException(409, 'CONFLICT', 'No matching tUSDC deposit for this tournament was found in that transaction');
+    const reused = (await db.select().from(tournamentParticipants).where(eq(tournamentParticipants.entryTxHash, input.txHash)).limit(1))[0];
+    if (reused && reused.id !== participant.id) throw new ElysiumHttpException(409, 'CONFLICT', 'That deposit transaction is already used by another registration');
+    await db.update(tournamentParticipants).set({ status: 'REGISTERED', entryTxHash: input.txHash, entryWallet: depositor.toLowerCase() }).where(eq(tournamentParticipants.id, participant.id));
     return { registered: true, tournamentId: id };
+  }
+
+  async finalizeTournament(session: SessionContext, id: string, body: unknown) {
+    const input = parseInput(TournamentFinalizeSchema, body);
+    const db = getDb();
+    const t = (await db.select().from(tournaments).where(eq(tournaments.id, id)).limit(1))[0];
+    if (!t) throw new ElysiumHttpException(404, 'NOT_FOUND', 'Tournament not found');
+    if (t.organizerId !== session.user.id && !session.user.roles.includes('ADMIN')) throw new ElysiumHttpException(403, 'FORBIDDEN', 'Only the organizer can finalize this tournament');
+    if (t.status === 'FINALIZED' || t.status === 'CANCELLED') throw new ElysiumHttpException(409, 'INVALID_TRANSITION', `Tournament is ${t.status}`);
+    const schedule = t.placementSchedule ?? [];
+    if (schedule.length === 0) throw new ElysiumHttpException(409, 'CONFLICT', 'Tournament has no placement schedule');
+    const registered = await db.select().from(tournamentParticipants).where(and(eq(tournamentParticipants.tournamentId, id), eq(tournamentParticipants.status, 'REGISTERED')));
+    if (registered.length === 0) throw new ElysiumHttpException(409, 'CONFLICT', 'No registered participants to settle');
+    const byId = new Map(registered.map((p) => [p.id, p]));
+    const inputPlaces = input.placements.map((p) => p.place).sort((a, b) => a - b);
+    const schedulePlaces = schedule.map((s) => s.place).sort((a, b) => a - b);
+    if (inputPlaces.length !== schedulePlaces.length || inputPlaces.some((place, index) => place !== schedulePlaces[index])) {
+      throw new ElysiumHttpException(400, 'VALIDATION_FAILED', `Placements must cover exactly places ${schedulePlaces.join(', ')}`);
+    }
+    const seen = new Set<string>();
+    for (const placement of input.placements) {
+      if (!byId.has(placement.participantId) || seen.has(placement.participantId)) throw new ElysiumHttpException(400, 'VALIDATION_FAILED', 'Each placement must be a distinct registered participant');
+      seen.add(placement.participantId);
+    }
+    const previousStatus = t.status;
+    const now = new Date().toISOString();
+    const claimed = await db.update(tournaments).set({ status: 'SETTLING', updatedAt: now }).where(and(eq(tournaments.id, id), ne(tournaments.status, 'SETTLING'), ne(tournaments.status, 'FINALIZED'), ne(tournaments.status, 'CANCELLED'))).returning({ id: tournaments.id });
+    if (claimed.length === 0) throw new ElysiumHttpException(409, 'CONFLICT', 'Tournament settlement is already running');
+    try {
+      const entry = BigInt(t.entryAmountBaseUnits);
+      const pool = entry * BigInt(registered.length);
+      const { token } = this.tournamentJunctions();
+      const entryToken = (t.entryToken ?? token) as Address;
+      const escrowId = await this.escrowIdFor(t);
+      const paidPlaces = new Set((await db.select().from(tournamentPayouts).where(and(eq(tournamentPayouts.tournamentId, id), eq(tournamentPayouts.kind, 'PAYOUT')))).map((row) => row.place));
+      const items = [...schedule].sort((a, b) => a.place - b.place);
+      const allocation = allocatePrizePool(items, pool);
+      const clients = createChainClients();
+      for (const item of items) {
+        const amount = allocation.get(item.place) ?? 0n;
+        if (paidPlaces.has(item.place) || amount === 0n) continue;
+        const placement = input.placements.find((p) => p.place === item.place);
+        const participant = placement ? byId.get(placement.participantId) : undefined;
+        if (!participant) throw new ElysiumHttpException(400, 'VALIDATION_FAILED', `Missing participant for place ${item.place}`);
+        const wallet = await this.walletForUser(participant.userId);
+        const { hash } = await sendContractTx(clients, 'TournamentEscrow', 'releasePayout', [BigInt(escrowId), entryToken, wallet, amount]);
+        await db.insert(tournamentPayouts).values({ tournamentId: id, kind: 'PAYOUT', userId: participant.userId, place: item.place, amountBaseUnits: amount.toString(), txHash: hash });
+      }
+      await db.update(tournaments).set({ status: 'FINALIZED', endedAt: now, updatedAt: now }).where(eq(tournaments.id, id));
+    } catch (error: unknown) {
+      await db.update(tournaments).set({ status: previousStatus }).where(eq(tournaments.id, id));
+      throw error;
+    }
+    return this.getTournament(id);
+  }
+
+  async cancelTournament(session: SessionContext, id: string) {
+    const db = getDb();
+    const t = (await db.select().from(tournaments).where(eq(tournaments.id, id)).limit(1))[0];
+    if (!t) throw new ElysiumHttpException(404, 'NOT_FOUND', 'Tournament not found');
+    if (t.organizerId !== session.user.id && !session.user.roles.includes('ADMIN')) throw new ElysiumHttpException(403, 'FORBIDDEN', 'Only the organizer can cancel this tournament');
+    if (t.status === 'CANCELLED' || t.status === 'FINALIZED') throw new ElysiumHttpException(409, 'INVALID_TRANSITION', `Tournament is ${t.status}`);
+    const previousStatus = t.status;
+    const now = new Date().toISOString();
+    const claimed = await db.update(tournaments).set({ status: 'SETTLING', updatedAt: now }).where(and(eq(tournaments.id, id), ne(tournaments.status, 'SETTLING'), ne(tournaments.status, 'FINALIZED'), ne(tournaments.status, 'CANCELLED'))).returning({ id: tournaments.id });
+    if (claimed.length === 0) throw new ElysiumHttpException(409, 'CONFLICT', 'Tournament settlement is already running');
+    try {
+      const entry = BigInt(t.entryAmountBaseUnits);
+      const registered = await db.select().from(tournamentParticipants).where(and(eq(tournamentParticipants.tournamentId, id), eq(tournamentParticipants.status, 'REGISTERED')));
+      if (entry > 0n && registered.length > 0) {
+        const { token } = this.tournamentJunctions();
+        const entryToken = (t.entryToken ?? token) as Address;
+        const escrowId = await this.escrowIdFor(t);
+        const refunded = new Set((await db.select().from(tournamentPayouts).where(and(eq(tournamentPayouts.tournamentId, id), eq(tournamentPayouts.kind, 'REFUND')))).map((row) => row.userId));
+        const clients = createChainClients();
+        for (const participant of registered) {
+          if (refunded.has(participant.userId)) continue;
+          const wallet = (participant.entryWallet ?? (await this.walletForUser(participant.userId))) as Address;
+          const { hash } = await sendContractTx(clients, 'TournamentEscrow', 'releaseRefund', [BigInt(escrowId), entryToken, wallet, entry]);
+          await db.insert(tournamentPayouts).values({ tournamentId: id, kind: 'REFUND', userId: participant.userId, place: null, amountBaseUnits: entry.toString(), txHash: hash });
+        }
+      }
+      await db.update(tournaments).set({ status: 'CANCELLED', endedAt: now, updatedAt: now }).where(eq(tournaments.id, id));
+    } catch (error: unknown) {
+      await db.update(tournaments).set({ status: previousStatus }).where(eq(tournaments.id, id));
+      throw error;
+    }
+    return this.getTournament(id);
   }
 
   async generateTournamentBracket(session: SessionContext, id: string) {

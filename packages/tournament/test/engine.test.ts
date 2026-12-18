@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { championId, disqualify, generateBracket, recordResult, replaceWithdrawal, standings } from '../src/engine.js';
+import { allocatePrizePool, championId, disqualify, generateBracket, recordResult, replaceWithdrawal, standings } from '../src/engine.js';
 import type { Bracket, SeedParticipant } from '../src/types.js';
 
 function people(count: number): SeedParticipant[] {
@@ -21,6 +21,20 @@ function playOut(bracket: Bracket): Bracket {
   }
   return current;
 }
+
+describe('allocatePrizePool', () => {
+  it('splits by bps and gives rounding dust to first place', () => {
+    const allocation = allocatePrizePool([{ place: 1, bps: 6000 }, { place: 2, bps: 2500 }, { place: 3, bps: 1500 }], 1001n);
+    expect(allocation.get(1)).toBe(601n);
+    expect(allocation.get(2)).toBe(250n);
+    expect(allocation.get(3)).toBe(150n);
+    expect([...allocation.values()].reduce((sum, value) => sum + value, 0n)).toBe(1001n);
+  });
+
+  it('rejects schedules that over-allocate', () => {
+    expect(() => allocatePrizePool([{ place: 1, bps: 9000 }, { place: 2, bps: 2000 }], 100n)).toThrow('exceed');
+  });
+});
 
 describe('tournament engine', () => {
   it('builds an 8-player single elimination bracket and crowns a champion', () => {

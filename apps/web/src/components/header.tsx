@@ -39,7 +39,7 @@ const ENV_LABEL =
 
 export function Header() {
   const pathname = usePathname();
-  const { sessionUser, address, localAccounts, connecting, connectLocal, connectInjected, disconnect, walletKind } = useWallet();
+  const { sessionUser, address, localAccounts, connecting, connectLocal, connectInjected, disconnect, walletKind, wallets, walletConnectAvailable, connectWallet, connectWalletConnect } = useWallet();
   const otherLocalAccount = localAccounts.find((a) => a.address.toLowerCase() !== (address ?? '').toLowerCase());
   const [mobileOpen, setMobileOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
@@ -269,29 +269,45 @@ export function Header() {
                     ))}
                   </>
                 ) : null}
-                {APP_ENV !== 'local' ? (
-                  <button
-                    type="button"
-                    disabled={connecting}
-                    onClick={() => {
-                      void connectInjected().then(() => setWalletOpen(false));
-                    }}
-                    className="btn btn-gold w-full"
-                  >
-                    {connecting ? 'Waiting for wallet…' : `Connect wallet on chain ${APP_ENV === 'testnet' ? '99801' : ''}`}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={connecting}
-                    onClick={() => {
-                      void connectInjected().then(() => setWalletOpen(false));
-                    }}
-                    className="btn btn-ghost w-full text-xs"
-                  >
-                    {connecting ? 'Waiting for injected wallet…' : 'Use injected browser wallet instead'}
-                  </button>
-                )}
+                {wallets.length > 0 ? (
+                  <div className="space-y-2">
+                    {wallets.map((wallet) => (
+                      <button
+                        key={wallet.id}
+                        type="button"
+                        disabled={connecting}
+                        onClick={() => {
+                          void connectWallet(wallet.id).then(() => setWalletOpen(false));
+                        }}
+                        className="panel-flat flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:border-gold/45 hover:bg-gold/5 disabled:opacity-50"
+                      >
+                        <span className="font-semibold text-ink">{wallet.name}</span>
+                        <span className="chip chip-gold">Detected</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={connecting}
+                  onClick={() => {
+                    void connectInjected().then(() => setWalletOpen(false));
+                  }}
+                  className={wallets.length === 0 && APP_ENV !== 'local' ? 'btn btn-gold w-full' : 'btn btn-ghost w-full text-xs'}
+                >
+                  {connecting ? 'Waiting for wallet…' : wallets.length > 0 ? 'Use another injected wallet' : APP_ENV !== 'local' ? `Connect wallet on chain ${APP_ENV === 'testnet' ? '99801' : ''}` : 'Use injected browser wallet instead'}
+                </button>
+                <button
+                  type="button"
+                  disabled={connecting || !walletConnectAvailable}
+                  title={walletConnectAvailable ? 'Scan with a mobile wallet' : 'Set NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID to enable WalletConnect'}
+                  onClick={() => {
+                    void connectWalletConnect().then(() => setWalletOpen(false));
+                  }}
+                  className="btn btn-ghost w-full text-xs"
+                >
+                  WalletConnect{walletConnectAvailable ? '' : ' · not configured'}
+                </button>
                 <p className="text-[11px] leading-relaxed text-muted">
                   Signing is free and off-chain. ELYSIUM never asks for seed phrases or withdrawal permissions. HyperCore account linking is read-only.
                 </p>

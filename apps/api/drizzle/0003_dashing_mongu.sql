@@ -1,0 +1,1 @@
+ALTER TABLE "tournament_participants" ADD COLUMN "entry_wallet" text;

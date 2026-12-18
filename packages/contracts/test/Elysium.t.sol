@@ -18,6 +18,7 @@ import {DisputeResolution} from "../src/DisputeResolution.sol";
 import {ReputationRegistry} from "../src/ReputationRegistry.sol";
 import {SeasonManager} from "../src/SeasonManager.sol";
 import {TournamentRegistry} from "../src/TournamentRegistry.sol";
+import {TournamentEscrow} from "../src/TournamentEscrow.sol";
 import {ElysiumCompetitionFactory} from "../src/ElysiumCompetitionFactory.sol";
 import {MockERC20} from "./MockERC20.sol";
 import {FeeOnTransferToken} from "./FeeOnTransferToken.sol";
@@ -39,6 +40,7 @@ contract ElysiumTest is Test {
     ReputationRegistry reputationRegistry;
     SeasonManager seasonManager;
     TournamentRegistry tournamentRegistry;
+    TournamentEscrow tournamentEscrow;
     ElysiumCompetitionFactory factory;
 
     MockERC20 token;
@@ -118,6 +120,14 @@ contract ElysiumTest is Test {
         token.approve(address(disputeResolution), type(uint256).max);
         vm.prank(alice);
         token.approve(address(disputeResolution), type(uint256).max);
+
+        tournamentEscrow = new TournamentEscrow(address(this));
+        tournamentEscrow.grantRole(keccak256("DISTRIBUTION_ROLE"), address(this));
+        tournamentEscrow.setTokenApproved(address(token), true);
+        vm.prank(alice);
+        token.approve(address(tournamentEscrow), type(uint256).max);
+        vm.prank(bob);
+        token.approve(address(tournamentEscrow), type(uint256).max);
     }
 
     function _params(bytes32 ref, address stakeToken, uint256 entry)
@@ -420,5 +430,56 @@ contract ElysiumTest is Test {
         TournamentRegistry.Tournament memory t = tournamentRegistry.getTournament(tid);
         assertEq(uint8(t.state), uint8(CompetitionState.FINALIZED));
         assertEq(t.winner, alice);
+    }
+
+    function testTournamentEscrowDepositPayoutRefund() public {
+        uint256 paidId = 42;
+        vm.prank(alice);
+        tournamentEscrow.deposit(paidId, address(token), ENTRY);
+        vm.prank(bob);
+        tournamentEscrow.deposit(paidId, address(token), ENTRY);
+        assertEq(tournamentEscrow.liabilityOf(paidId), 2 * ENTRY);
+        assertEq(tournamentEscrow.depositedBy(paidId, alice), ENTRY);
+
+        tournamentEscrow.releasePayout(paidId, address(token), alice, 2 * ENTRY);
+        assertEq(tournamentEscrow.liabilityOf(paidId), 0);
+        assertEq(token.balanceOf(alice), 1_000_000_000 + ENTRY);
+
+        uint256 refundId = 43;
+        vm.prank(alice);
+        tournamentEscrow.deposit(refundId, address(token), ENTRY);
+        vm.prank(bob);
+        tournamentEscrow.deposit(refundId, address(token), ENTRY);
+        tournamentEscrow.releaseRefund(refundId, address(token), alice, ENTRY);
+        tournamentEscrow.releaseRefund(refundId, address(token), bob, ENTRY);
+        assertEq(tournamentEscrow.liabilityOf(refundId), 0);
+        assertEq(tournamentEscrow.totalLiabilityByToken(address(token)), 0);
+        assertEq(token.balanceOf(bob), 1_000_000_000 - ENTRY);
+    }
+
+    function testTournamentEscrowRejectsOverReleaseAndForeignCallers() public {
+        uint256 tid = 44;
+        vm.prank(alice);
+        tournamentEscrow.deposit(tid, address(token), ENTRY);
+        vm.expectRevert("liability");
+        tournamentEscrow.releasePayout(tid, address(token), alice, ENTRY + 1);
+        vm.prank(bob);
+        vm.expectRevert();
+        tournamentEscrow.releasePayout(tid, address(token), bob, 1);
+        vm.expectRevert("refund exceeds deposit");
+        tournamentEscrow.releaseRefund(tid, address(token), bob, 1);
+    }
+
+    function testTournamentEscrowRequiresApprovedToken() public {
+        tournamentEscrow.setTokenApproved(address(token), false);
+        vm.prank(alice);
+        vm.expectRevert("token not approved");
+        tournamentEscrow.deposit(44, address(token), ENTRY);
+    }
+
+    function testOnlyAdminApprovesEscrowTokens() public {
+        vm.prank(bob);
+        vm.expectRevert();
+        tournamentEscrow.setTokenApproved(address(token), true);
     }
 }

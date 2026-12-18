@@ -19,6 +19,7 @@
     "@react-three/drei": "^10.7.6",
     "@react-three/fiber": "9.8.2",
     "@tanstack/react-query": "^5.90.0",
+    "@walletconnect/ethereum-provider": "2.21.1",
     "clsx": "^2.1.1",
     "framer-motion": "12.43.0",
     "gsap": "^3.13.0",

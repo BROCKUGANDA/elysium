@@ -42,6 +42,7 @@ export class PlatformController {
           factory: pick('ElysiumCompetitionFactory'),
           duelRegistry: pick('DuelRegistry'),
           tournamentRegistry: pick('TournamentRegistry'),
+          tournamentEscrow: pick('TournamentEscrow'),
           escrow: pick('CompetitionEscrow'),
           entryManager: pick('EntryManager'),
           prizeDistribution: pick('PrizeDistribution'),
@@ -127,6 +128,27 @@ export class PlatformController {
   @UseGuards(SessionGuard)
   async registerTournament(@CurrentSession() session: SessionContext, @Param('id') id: string) {
     return { data: await this.platform.registerForTournament(session, id) };
+  }
+
+  @Post('tournaments/:id/register/confirm')
+  @HttpCode(200)
+  @UseGuards(SessionGuard)
+  async confirmTournamentRegistration(@CurrentSession() session: SessionContext, @Param('id') id: string, @Body() body: unknown) {
+    return { data: await this.platform.confirmTournamentRegistration(session, id, body) };
+  }
+
+  @Post('tournaments/:id/finalize')
+  @HttpCode(200)
+  @UseGuards(SessionGuard)
+  async finalizeTournament(@CurrentSession() session: SessionContext, @Param('id') id: string, @Body() body: unknown) {
+    return { data: await this.platform.finalizeTournament(session, id, body) };
+  }
+
+  @Post('tournaments/:id/cancel')
+  @HttpCode(200)
+  @UseGuards(SessionGuard)
+  async cancelTournament(@CurrentSession() session: SessionContext, @Param('id') id: string) {
+    return { data: await this.platform.cancelTournament(session, id) };
   }
 
   @Post('tournaments/:id/generate-bracket')
