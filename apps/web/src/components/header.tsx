@@ -22,6 +22,7 @@ const NAV_MORE: NavItem[] = [
   { href: '/champions', label: 'Champions', glyph: 'champion' },
   { href: '/rewards', label: 'Rewards', glyph: 'rewards' },
   { href: '/funding', label: 'Funding', glyph: 'escrow' },
+  { href: '/seasons', label: 'Seasons', glyph: 'league' },
   { href: '/intelligence', label: 'Intelligence', glyph: 'intelligence' },
   { href: '/history', label: 'My Elysium', glyph: 'performance' },
   { href: '/discover', label: 'Discover', glyph: 'intelligence' },

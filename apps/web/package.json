@@ -34,11 +34,14 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.1.18",
+    "@testing-library/react": "^16.3.3",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
     "@types/three": "^0.187.0",
+    "jsdom": "^31.3.0",
     "tailwindcss": "4.1.18",
-    "typescript": "5.8.3"
+    "typescript": "5.8.3",
+    "vitest": "^4.1.12"
   }
 }

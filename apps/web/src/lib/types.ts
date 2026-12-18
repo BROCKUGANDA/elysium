@@ -1,6 +1,6 @@
-import type { PublicCompetitionSummary, MarketEligibilityEvaluation, SessionUser, TransactionPlan } from '@elysium/shared';
+import type { PublicCompetitionSummary, MarketEligibilityEvaluation, SessionUser, TransactionPlan, SeasonDetail, SeasonSummary } from '@elysium/shared';
 
-export type { PublicCompetitionSummary, MarketEligibilityEvaluation, SessionUser, TransactionPlan };
+export type { PublicCompetitionSummary, MarketEligibilityEvaluation, SessionUser, TransactionPlan, SeasonDetail, SeasonSummary };
 
 export interface SystemConfig {
   appEnv: 'local' | 'testnet' | 'production';

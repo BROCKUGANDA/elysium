@@ -29,6 +29,13 @@
       "when": 1797601609612,
       "tag": "0003_dashing_mongu",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797609265108,
+      "tag": "0004_high_yellow_claw",
+      "breakpoints": true
     }
   ]
 }

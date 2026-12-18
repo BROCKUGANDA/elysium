@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocatePrizePool, championId, disqualify, generateBracket, recordResult, replaceWithdrawal, standings } from '../src/engine.js';
+import { allocatePrizePool, championId, disqualify, generateBracket, placementErrors, recordResult, replaceWithdrawal, standings } from '../src/engine.js';
 import type { Bracket, SeedParticipant } from '../src/types.js';
 
 function people(count: number): SeedParticipant[] {
@@ -21,6 +21,25 @@ function playOut(bracket: Bracket): Bracket {
   }
   return current;
 }
+
+describe('placementErrors', () => {
+  const schedule = [{ place: 1, bps: 6000 }, { place: 2, bps: 4000 }];
+  const registered = ['a', 'b', 'c'];
+
+  it('accepts a complete assignment', () => {
+    expect(placementErrors(schedule, [{ participantId: 'a', place: 1 }, { participantId: 'b', place: 2 }], registered)).toEqual([]);
+  });
+
+  it('requires every schedule place exactly once', () => {
+    expect(placementErrors(schedule, [{ participantId: 'a', place: 1 }], registered)).toEqual(['Placements must cover exactly places 1, 2']);
+    expect(placementErrors(schedule, [{ participantId: 'a', place: 1 }, { participantId: 'b', place: 1 }], registered)).toContain('Each place can only be assigned once');
+  });
+
+  it('rejects unregistered and duplicate participants', () => {
+    expect(placementErrors(schedule, [{ participantId: 'z', place: 1 }, { participantId: 'b', place: 2 }], registered)).toEqual(['Every placement must be a registered participant']);
+    expect(placementErrors(schedule, [{ participantId: 'a', place: 1 }, { participantId: 'a', place: 2 }], registered)).toEqual(['A participant can only hold one place']);
+  });
+});
 
 describe('allocatePrizePool', () => {
   it('splits by bps and gives rounding dust to first place', () => {

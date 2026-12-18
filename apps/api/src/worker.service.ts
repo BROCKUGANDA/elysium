@@ -23,6 +23,7 @@ import {
   outboxEvents,
   positionSnapshots,
   rewards,
+  seasons,
   settlementRecords,
   tradingEvents,
   users,
@@ -212,6 +213,7 @@ export class WorkerService implements OnApplicationShutdown {
     const clients = createChainClients();
     const db = getDb();
     const deployment = clients.deployment;
+    await this.syncSeasons(clients);
     const watched: Array<{ name: string; address: Address }> = [];
     for (const name of ['DuelRegistry', 'DisputeResolution', 'EvidenceCommitment', 'SettlementEngine', 'PrizeDistribution', 'TournamentRegistry']) {
       const address = contractAddress(deployment, name);
@@ -245,6 +247,38 @@ export class WorkerService implements OnApplicationShutdown {
       } else {
         await db.update(chainCursors).set({ lastBlockNumber: toBlock, lastBlockHash: block.hash, updatedAt: new Date().toISOString() }).where(eq(chainCursors.id, cursorId));
       }
+    }
+  }
+
+  /** Mirrors SeasonManager metadata into the seasons read model (enumerable via nextSeasonId). */
+  private async syncSeasons(clients: ChainClients): Promise<void> {
+    const address = contractAddress(clients.deployment, 'SeasonManager');
+    if (!address) return;
+    const abi = abiFor('SeasonManager');
+    const count = Number(await clients.publicClient.readContract({ address, abi, functionName: 'nextSeasonId' }));
+    if (count === 0) return;
+    const db = getDb();
+    const known = await db.select({ onchainId: seasons.onchainId, finalized: seasons.finalized }).from(seasons);
+    for (let id = 1; id <= count; id += 1) {
+      const existing = known.find((row) => row.onchainId === String(id));
+      if (existing?.finalized) continue;
+      const raw: unknown = await clients.publicClient.readContract({ address, abi, functionName: 'getSeason', args: [BigInt(id)] });
+      if (typeof raw !== 'object' || raw === null) continue;
+      if (!('name' in raw) || !('startsAt' in raw) || !('endsAt' in raw) || !('pointsRoot' in raw) || !('finalized' in raw)) continue;
+      const { name, startsAt, endsAt, pointsRoot, finalized } = raw;
+      if (typeof name !== 'string' || typeof startsAt !== 'bigint' || typeof endsAt !== 'bigint' || typeof pointsRoot !== 'string' || typeof finalized !== 'boolean') continue;
+      const values = {
+        onchainId: String(id),
+        name,
+        startsAt: new Date(Number(startsAt) * 1000).toISOString(),
+        endsAt: new Date(Number(endsAt) * 1000).toISOString(),
+        pointsRoot: /^0x0+$/.test(pointsRoot) ? null : pointsRoot,
+        finalized,
+      };
+      await db.insert(seasons).values(values).onConflictDoUpdate({
+        target: seasons.onchainId,
+        set: { name: values.name, startsAt: values.startsAt, endsAt: values.endsAt, pointsRoot: values.pointsRoot, finalized: values.finalized },
+      });
     }
   }
 

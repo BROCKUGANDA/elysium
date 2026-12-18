@@ -82,6 +82,8 @@ async function main(): Promise<void> {
     '/api/v1/accounts/providers',
     '/api/v1/competitions',
     '/api/v1/tournaments',
+    '/api/v1/seasons',
+    '/api/v1/seasons/current',
   ];
   for (const path of publicData) results.push(await probe(path, [200], 'data'));
   results.push(await probe('/health/live', [200], 'any'));

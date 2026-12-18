@@ -869,6 +869,34 @@ export function roundIsComplete(bracket: Bracket, round: number, stage: string):
   return roundRobinComplete(Object.values(bracket.matches), round, stage);
 }
 
+export interface PlacementAssignment {
+  participantId: string;
+  place: number;
+}
+
+/** Problems with a finalize request: every schedule place exactly once, distinct registered participants. */
+export function placementErrors(schedule: Array<{ place: number; bps: number }>, placements: PlacementAssignment[], registeredIds: string[]): string[] {
+  const problems: string[] = [];
+  const registered = new Set(registeredIds);
+  const schedulePlaces = [...new Set(schedule.map((slot) => slot.place))].sort((a, b) => a - b);
+  const inputPlaces = [...new Set(placements.map((placement) => placement.place))].sort((a, b) => a - b);
+  if (placements.length !== inputPlaces.length) problems.push('Each place can only be assigned once');
+  if (schedulePlaces.length !== inputPlaces.length || schedulePlaces.some((place, index) => place !== inputPlaces[index])) {
+    problems.push(`Placements must cover exactly places ${schedulePlaces.join(', ')}`);
+  }
+  let unregistered = false;
+  let duplicate = false;
+  const seen = new Set<string>();
+  for (const placement of placements) {
+    if (!registered.has(placement.participantId)) unregistered = true;
+    if (seen.has(placement.participantId)) duplicate = true;
+    seen.add(placement.participantId);
+  }
+  if (unregistered) problems.push('Every placement must be a registered participant');
+  if (duplicate) problems.push('A participant can only hold one place');
+  return problems;
+}
+
 /**
  * Splits a prize pool by placement basis points. Rounding dust goes to first
  * place so the allocation always sums to the pool exactly.

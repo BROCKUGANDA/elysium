@@ -28,7 +28,7 @@ export default function ChampionsPage() {
         eyebrow="Hall of Champions"
         title="Legends of the arena"
         sub="The highest-rated competitors and the latest achievements unlocked through verified competition."
-        actions={<Link href="/rankings" className="btn btn-ghost">Full rankings</Link>}
+        actions={<div className="flex flex-wrap gap-2"><Link href="/seasons" className="btn btn-ghost">Seasons</Link><Link href="/rankings" className="btn btn-ghost">Full rankings</Link></div>}
       />
       {error ? <ErrorBanner message={error} /> : null}
       {!data && !error ? <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-56 w-full" />)}</div> : null}

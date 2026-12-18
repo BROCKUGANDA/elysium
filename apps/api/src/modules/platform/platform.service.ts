@@ -15,7 +15,7 @@ import {
   type TournamentCreateInput,
   type TournamentFormat,
 } from '@elysium/shared';
-import { allocatePrizePool, generateBracket } from '@elysium/tournament';
+import { allocatePrizePool, generateBracket, placementErrors } from '@elysium/tournament';
 import { loadConfig } from '../../config.js';
 import { getDb } from '../../db/client.js';
 import {
@@ -425,16 +425,8 @@ export class PlatformService {
     const registered = await db.select().from(tournamentParticipants).where(and(eq(tournamentParticipants.tournamentId, id), eq(tournamentParticipants.status, 'REGISTERED')));
     if (registered.length === 0) throw new ElysiumHttpException(409, 'CONFLICT', 'No registered participants to settle');
     const byId = new Map(registered.map((p) => [p.id, p]));
-    const inputPlaces = input.placements.map((p) => p.place).sort((a, b) => a - b);
-    const schedulePlaces = schedule.map((s) => s.place).sort((a, b) => a - b);
-    if (inputPlaces.length !== schedulePlaces.length || inputPlaces.some((place, index) => place !== schedulePlaces[index])) {
-      throw new ElysiumHttpException(400, 'VALIDATION_FAILED', `Placements must cover exactly places ${schedulePlaces.join(', ')}`);
-    }
-    const seen = new Set<string>();
-    for (const placement of input.placements) {
-      if (!byId.has(placement.participantId) || seen.has(placement.participantId)) throw new ElysiumHttpException(400, 'VALIDATION_FAILED', 'Each placement must be a distinct registered participant');
-      seen.add(placement.participantId);
-    }
+    const problems = placementErrors(schedule, input.placements, [...byId.keys()]);
+    if (problems.length > 0) throw new ElysiumHttpException(400, 'VALIDATION_FAILED', problems[0] ?? 'Invalid placements');
     const previousStatus = t.status;
     const now = new Date().toISOString();
     const claimed = await db.update(tournaments).set({ status: 'SETTLING', updatedAt: now }).where(and(eq(tournaments.id, id), ne(tournaments.status, 'SETTLING'), ne(tournaments.status, 'FINALIZED'), ne(tournaments.status, 'CANCELLED'))).returning({ id: tournaments.id });

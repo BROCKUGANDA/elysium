@@ -727,15 +727,20 @@ export const squadMembers = pgTable(
   (t) => [primaryKey({ columns: [t.squadId, t.userId] })],
 );
 
-export const seasons = pgTable('seasons', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  startsAt: ts('starts_at').notNull(),
-  endsAt: ts('ends_at').notNull(),
-  pointsRoot: text('points_root'),
-  finalized: boolean('finalized').notNull().default(false),
-  createdAt: now(),
-});
+export const seasons = pgTable(
+  'seasons',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    onchainId: numeric('onchain_id', { precision: 78, scale: 0 }),
+    name: text('name').notNull(),
+    startsAt: ts('starts_at').notNull(),
+    endsAt: ts('ends_at').notNull(),
+    pointsRoot: text('points_root'),
+    finalized: boolean('finalized').notNull().default(false),
+    createdAt: now(),
+  },
+  (t) => [uniqueIndex('seasons_onchain_id_unique').on(t.onchainId)],
+);
 
 export const reputationRecords = pgTable(
   'reputation_records',

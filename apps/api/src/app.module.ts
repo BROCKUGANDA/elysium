@@ -10,6 +10,7 @@ import { SettlementModule } from './modules/settlement/settlement.module.js';
 import { PlatformModule } from './modules/platform/platform.module.js';
 import { AdminModule } from './modules/admin/admin.module.js';
 import { RealtimeModule } from './modules/realtime/realtime.module.js';
+import { SeasonsModule } from './modules/seasons/seasons.module.js';
 import { HealthController } from './modules/health/health.controller.js';
 
 @Module({
@@ -24,6 +25,7 @@ import { HealthController } from './modules/health/health.controller.js';
     PlatformModule,
     AdminModule,
     RealtimeModule,
+    SeasonsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
