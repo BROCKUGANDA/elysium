@@ -229,6 +229,21 @@ textarea:focus-visible {
   animation: sweep 1.4s ease-in-out infinite;
 }
 
+@keyframes orbit {
+  to { transform: rotate(360deg); }
+}
+.orbit-slow {
+  animation: orbit 9s linear infinite;
+}
+
+@keyframes breathe {
+  0%, 100% { opacity: 0.65; transform: scale(0.96); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+.breathe {
+  animation: breathe 2.8s ease-in-out infinite;
+}
+
 @keyframes pulseRing {
   0%, 100% { opacity: 0.35; transform: scale(0.98); }
   50% { opacity: 0.8; transform: scale(1.02); }

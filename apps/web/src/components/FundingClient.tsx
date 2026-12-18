@@ -45,6 +45,7 @@ export function FundingClient() {
           <div className="mt-3 grid gap-2">
             {isTestnet ? <ExternalAction href={HYPERCORE_TESTNET_FAUCET} label="HyperCore testnet USDC drip" /> : <ExternalAction href={HYPERLIQUID_APP} label="Deposit USDC on Hyperliquid" />}
             <ExternalAction href={HYPERLIQUID_APP} label="Hyperliquid account" />
+            <ExternalAction href="https://elysium.kinetiq.xyz/docs/contract-addresses" label="Official Elysium contract addresses" />
             <Link className="btn btn-ghost btn-sm justify-between" href="/accounts">
               <span>Your linked trading account</span>
               <span aria-hidden="true" className="text-gold">→</span>
