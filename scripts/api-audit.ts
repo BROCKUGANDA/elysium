@@ -96,6 +96,7 @@ async function main(): Promise<void> {
     '/api/v1/rewards/summary',
     '/api/v1/users/me/competitions',
     '/api/v1/users/me/overview',
+    '/api/v1/users/me/email',
     '/api/v1/admin/overview',
     '/api/v1/admin/users',
     '/api/v1/admin/account-verifications',

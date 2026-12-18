@@ -4,8 +4,14 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, apiErrorMessage } from '@/lib/api';
 import { useWallet } from '@/lib/wallet';
-import { EmptyState, ErrorBanner, PageHeader, Panel, SectionHeader } from '@/components/ui';
+import { Badge, EmptyState, ErrorBanner, PageHeader, Panel, SectionHeader } from '@/components/ui';
 import { PageTransition } from '@/components/motion';
+
+interface EmailSettings {
+  email: string | null;
+  verified: boolean;
+  notificationsEnabled: boolean;
+}
 
 interface Overview {
   user: { handle: string; displayName: string; bio: string; region: string | null; ageConfirmedAt: string | null; selfExcludedUntil: string | null };
@@ -25,6 +31,9 @@ export default function SettingsPage() {
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [excludeUntil, setExcludeUntil] = useState('');
   const [haptics, setHaptics] = useState(true);
+  const [email, setEmail] = useState('');
+  const [emailState, setEmailState] = useState<EmailSettings | null>(null);
+  const [emailNotice, setEmailNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +60,48 @@ export default function SettingsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadEmail = useCallback(async () => {
+    if (!sessionUser) return;
+    try {
+      const data = await api<EmailSettings>('/api/v1/users/me/email');
+      setEmailState(data);
+      setEmail(data.email ?? '');
+    } catch (e: unknown) {
+      setError(apiErrorMessage(e));
+    }
+  }, [sessionUser]);
+
+  useEffect(() => {
+    void loadEmail();
+  }, [loadEmail]);
+
+  const saveEmail = async () => {
+    setBusy('email');
+    setEmailNotice(null);
+    try {
+      const result = await api<{ sent: boolean; verified: boolean; delivery: string }>('/api/v1/users/me/email', { method: 'POST', body: JSON.stringify({ email }) });
+      setEmailNotice(result.verified ? 'Email already verified.' : result.sent ? 'Verification email sent. Check your inbox.' : `Saved. Email delivery is not configured yet (${result.delivery}).`);
+      await loadEmail();
+    } catch (e: unknown) {
+      setError(apiErrorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const toggleEmailNotifications = async (next: boolean) => {
+    setBusy('email-prefs');
+    try {
+      await api('/api/v1/users/me/email', { method: 'PATCH', body: JSON.stringify({ notificationsEnabled: next }) });
+      setEmailState((current) => (current === null ? current : { ...current, notificationsEnabled: next }));
+      notify(next ? 'Email notifications enabled' : 'Email notifications disabled', 'info');
+    } catch (e: unknown) {
+      setError(apiErrorMessage(e));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const saveProfile = async () => {
     setBusy('profile');
@@ -148,6 +199,22 @@ export default function SettingsPage() {
               <button type="button" className="btn btn-ghost btn-sm" disabled={busy === 'exclusion'} onClick={() => void saveSelfExclusion()}>{busy === 'exclusion' ? 'Saving…' : excludeUntil ? 'Apply exclusion' : 'Clear exclusion'}</button>
             </div>
             <p className="mt-2 text-[11px] text-muted">While self-excluded you cannot create or join paid-entry competitions. Existing matches still settle normally.</p>
+          </Panel>
+          <Panel className="p-5">
+            <SectionHeader eyebrow="Notifications" title="Email delivery" sub="Settlement and reward events are emailed through Resend once your address is verified." />
+            <div className="flex flex-wrap items-center gap-2">
+              <input className="field flex-1" type="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email address" />
+              <button type="button" className="btn btn-gold btn-sm" disabled={busy === 'email' || email.trim().length === 0} onClick={() => void saveEmail()}>{busy === 'email' ? 'Saving…' : 'Save & verify'}</button>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+              {emailState?.email ? <Badge tone={emailState.verified ? 'jade' : 'gold'}>{emailState.verified ? 'Verified' : 'Unverified'}</Badge> : null}
+              <span>{emailNotice ?? (emailState?.email ?? 'No email linked yet.')}</span>
+            </div>
+            <label className="mt-4 flex items-center gap-2 text-sm text-silver">
+              <input type="checkbox" checked={emailState?.notificationsEnabled ?? true} disabled={!emailState?.verified || busy === 'email-prefs'} onChange={(e) => void toggleEmailNotifications(e.target.checked)} />
+              Email me about settlement and rewards
+            </label>
+            <p className="mt-2 text-[11px] text-muted">Delivery is skipped until RESEND_API_KEY is configured. The verification link expires in 24 hours.</p>
           </Panel>
           <Panel className="p-5">
             <SectionHeader eyebrow="Accessibility" title="Haptics" />

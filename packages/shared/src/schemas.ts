@@ -118,6 +118,21 @@ export const ProfileUpdateSchema = z.object({
 });
 export type ProfileUpdateInput = z.infer<typeof ProfileUpdateSchema>;
 
+export const EmailUpdateSchema = z.object({
+  email: z.email().max(320),
+});
+export type EmailUpdateInput = z.infer<typeof EmailUpdateSchema>;
+
+export const EmailVerifySchema = z.object({
+  token: z.string().min(16).max(2048),
+});
+export type EmailVerifyInput = z.infer<typeof EmailVerifySchema>;
+
+export const EmailPreferencesSchema = z.object({
+  notificationsEnabled: z.boolean(),
+});
+export type EmailPreferencesInput = z.infer<typeof EmailPreferencesSchema>;
+
 export const EligibilityAcceptSchema = z.object({
   ageConfirmed: z.literal(true),
   country: z

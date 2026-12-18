@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UseGuards, 
 import type { Response } from 'express';
 import { and, desc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { EligibilityAcceptSchema, ProfileUpdateSchema, SelfExclusionSchema } from '@elysium/shared';
+import { EligibilityAcceptSchema, EmailPreferencesSchema, EmailUpdateSchema, EmailVerifySchema, ProfileUpdateSchema, SelfExclusionSchema } from '@elysium/shared';
 import { AuthService } from './auth.service.js';
 import { parseInput } from '../../common/http.js';
 import { CurrentSession, sessionUserToJson, type GuardRequest, type SessionContext } from '../../common/session.js';
@@ -12,6 +12,8 @@ import { reputationRecords, roles, traderProfiles, users, wallets } from '../../
 import { ElysiumHttpException } from '../../common/http.js';
 import { loadConfig } from '../../config.js';
 import { emitEvent } from '../../common/outbox.js';
+import { signEmailToken, verifyEmailToken } from '../../common/email-token.js';
+import { sendBrandedEmail } from '../../common/email.js';
 
 const NonceQuerySchema = z.object({
   address: z.string(),
@@ -97,6 +99,76 @@ export class UsersController {
     if (input.showPnl !== undefined) profileUpdates.showPnl = input.showPnl;
     await db.update(traderProfiles).set(profileUpdates).where(eq(traderProfiles.userId, session.user.id));
     return { data: { ok: true } };
+  }
+
+  @Get('users/me/email')
+  @UseGuards(SessionGuard)
+  async emailSettings(@CurrentSession() session: SessionContext) {
+    const row = (
+      await getDb()
+        .select({ email: users.email, verifiedAt: users.emailVerifiedAt, notificationsEnabled: users.emailNotifications })
+        .from(users)
+        .where(eq(users.id, session.user.id))
+        .limit(1)
+    )[0];
+    return { data: { email: row?.email ?? null, verified: Boolean(row?.verifiedAt), notificationsEnabled: row?.notificationsEnabled ?? true } };
+  }
+
+  @Post('users/me/email')
+  @HttpCode(200)
+  @UseGuards(SessionGuard)
+  async setEmail(@CurrentSession() session: SessionContext, @Body() body: unknown) {
+    const input = parseInput(EmailUpdateSchema, body);
+    const config = loadConfig();
+    const db = getDb();
+    const taken = (await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1))[0];
+    if (taken && taken.id !== session.user.id) {
+      throw new ElysiumHttpException(409, 'CONFLICT', 'That email is already linked to another account');
+    }
+    const current = (await db.select({ email: users.email, verifiedAt: users.emailVerifiedAt }).from(users).where(eq(users.id, session.user.id)).limit(1))[0];
+    const alreadyVerified = current?.email === input.email && Boolean(current?.verifiedAt);
+    const now = new Date().toISOString();
+    await db
+      .update(users)
+      .set({ email: input.email, ...(alreadyVerified ? {} : { emailVerifiedAt: null }), updatedAt: now })
+      .where(eq(users.id, session.user.id));
+    if (alreadyVerified) return { data: { sent: false, verified: true, delivery: 'SKIPPED' } };
+    const token = signEmailToken(config.sessionSecret, session.user.id, input.email);
+    const verifyUrl = `${config.appUrl.replace(/\/$/, '')}/email/verify?token=${encodeURIComponent(token)}`;
+    const delivery = await sendBrandedEmail(input.email, {
+      type: 'EMAIL_VERIFICATION',
+      title: 'Verify your email',
+      body: 'Confirm this address to receive ELYSIUM settlement and reward notifications. The link expires in 24 hours. If you did not request this, ignore this email.',
+      href: verifyUrl,
+      ctaLabel: 'Verify email',
+    });
+    return { data: { sent: delivery.status === 'SENT', verified: false, delivery: delivery.status } };
+  }
+
+  @Post('users/me/email/verify')
+  @HttpCode(200)
+  @UseGuards(SessionGuard)
+  async verifyEmail(@CurrentSession() session: SessionContext, @Body() body: unknown) {
+    const input = parseInput(EmailVerifySchema, body);
+    const claims = verifyEmailToken(loadConfig().sessionSecret, input.token);
+    if (!claims || claims.userId !== session.user.id) {
+      throw new ElysiumHttpException(400, 'VALIDATION_FAILED', 'This verification link is invalid or expired');
+    }
+    const row = (await getDb().select({ email: users.email }).from(users).where(eq(users.id, session.user.id)).limit(1))[0];
+    if (!row || row.email !== claims.email) {
+      throw new ElysiumHttpException(409, 'CONFLICT', 'Your saved email changed. Send a fresh verification link');
+    }
+    const now = new Date().toISOString();
+    await getDb().update(users).set({ emailVerifiedAt: now, updatedAt: now }).where(eq(users.id, session.user.id));
+    return { data: { verified: true, email: claims.email } };
+  }
+
+  @Patch('users/me/email')
+  @UseGuards(SessionGuard)
+  async updateEmailPreferences(@CurrentSession() session: SessionContext, @Body() body: unknown) {
+    const input = parseInput(EmailPreferencesSchema, body);
+    await getDb().update(users).set({ emailNotifications: input.notificationsEnabled, updatedAt: new Date().toISOString() }).where(eq(users.id, session.user.id));
+    return { data: { notificationsEnabled: input.notificationsEnabled } };
   }
 
   @Post('users/me/eligibility')

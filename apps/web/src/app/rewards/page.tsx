@@ -18,13 +18,16 @@ export default function RewardsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!sessionUser) { setLoading(false); return; }
+  const load = useCallback(async (): Promise<RewardItem[]> => {
+    if (!sessionUser) { setLoading(false); return []; }
     try {
-      setRewards(await api<RewardItem[]>('/api/v1/rewards'));
+      const rows = await api<RewardItem[]>('/api/v1/rewards');
+      setRewards(rows);
       setError(null);
+      return rows;
     } catch (e: unknown) {
       setError(apiErrorMessage(e));
+      return [];
     } finally {
       setLoading(false);
     }
@@ -41,7 +44,14 @@ export default function RewardsPage() {
     try {
       const hash = await writeContract(abiFor('PrizeDistribution') as Abi, reward.claimContract as Address, reward.claimFunction, [BigInt(reward.onchainId)]);
       notify(`${reward.kind === 'REFUND' ? 'Refund' : 'Prize'} claimed: ${shortAddress(hash)}`, 'success');
-      window.setTimeout(() => void load(), 1500);
+      // The claim is indexed asynchronously; poll until the reward stops being claimable.
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        setTimeout(resolve, 2000);
+        await promise;
+        const rows = await load();
+        if (rows.find((row) => row.id === reward.id)?.claimable === false) break;
+      }
     } catch (e: unknown) {
       setError(apiErrorMessage(e));
     } finally {

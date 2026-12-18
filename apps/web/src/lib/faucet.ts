@@ -51,7 +51,18 @@ export function useStakeTokenFaucet(): StakeTokenFaucet {
   }, [refresh]);
 
   const claim = useCallback(async () => {
-    if (!address || !systemConfig?.contracts.testnetFaucet || !publicClient) return;
+    if (!address) {
+      setError('Connect a wallet to claim.');
+      return;
+    }
+    if (!systemConfig?.contracts.testnetFaucet) {
+      setError('Faucet is unavailable in this environment.');
+      return;
+    }
+    if (!publicClient) {
+      setError('Wallet is not ready. Reconnect and retry.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

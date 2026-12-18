@@ -27,13 +27,16 @@ export const users = pgTable(
     displayName: text('display_name').notNull(),
     bio: text('bio').notNull().default(''),
     region: text('region'),
+    email: text('email'),
+    emailVerifiedAt: ts('email_verified_at'),
+    emailNotifications: boolean('email_notifications').notNull().default(true),
     ageConfirmedAt: ts('age_confirmed_at'),
     selfExcludedUntil: ts('self_excluded_until'),
     suspendedAt: ts('suspended_at'),
     createdAt: now(),
     updatedAt: updated(),
   },
-  (t) => [uniqueIndex('users_handle_unique').on(t.handle)],
+  (t) => [uniqueIndex('users_handle_unique').on(t.handle), uniqueIndex('users_email_unique').on(t.email)],
 );
 
 export const wallets = pgTable(

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { Badge, Panel } from '@/components/ui';
 import { Glyph } from '@/components/glyphs/Glyph';
 import { useStakeTokenFaucet } from '@/lib/faucet';
@@ -104,6 +105,10 @@ export function ArenaFaucet() {
               <span>Elysium testnet gas · HYPE</span>
               <span aria-hidden="true" className="text-gold">↗</span>
             </a>
+            <Link className="btn btn-ghost btn-sm justify-between" href="/funding">
+              <span>Full funding guide</span>
+              <span aria-hidden="true" className="text-gold">→</span>
+            </Link>
           </div>
           <p className="mt-2 text-[10px] text-muted">HyperCore&apos;s testnet drip currently requires a prior mainnet deposit on the same address.</p>
         </div>

@@ -21,6 +21,7 @@ const NAV_PRIMARY: NavItem[] = [
 const NAV_MORE: NavItem[] = [
   { href: '/champions', label: 'Champions', glyph: 'champion' },
   { href: '/rewards', label: 'Rewards', glyph: 'rewards' },
+  { href: '/funding', label: 'Funding', glyph: 'escrow' },
   { href: '/intelligence', label: 'Intelligence', glyph: 'intelligence' },
   { href: '/history', label: 'My Elysium', glyph: 'performance' },
   { href: '/discover', label: 'Discover', glyph: 'intelligence' },
@@ -232,6 +233,7 @@ export function Header() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <Link href="/wallet" onClick={() => setWalletOpen(false)} className="btn btn-ghost btn-sm">Wallet</Link>
+                  <Link href="/funding" onClick={() => setWalletOpen(false)} className="btn btn-ghost btn-sm">Funding</Link>
                   <Link href="/accounts" onClick={() => setWalletOpen(false)} className="btn btn-ghost btn-sm">Trading accounts</Link>
                   <Link href="/settings" onClick={() => setWalletOpen(false)} className="btn btn-ghost btn-sm">Settings</Link>
                   <button type="button" className="btn btn-danger btn-sm" onClick={() => { void disconnect(); setWalletOpen(false); }}>Sign out</button>

@@ -15,7 +15,10 @@ export type GlyphName =
   | 'spectator'
   | 'rewards'
   | 'league'
-  | 'integrity';
+  | 'integrity'
+  | 'flame'
+  | 'trendUp'
+  | 'trendDown';
 
 interface GlyphProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: GlyphName;
@@ -144,6 +147,27 @@ function Shapes({ name }: { name: GlyphName }) {
           <circle cx="12" cy="12" r="8" />
           <path d="M12 7v5l3 3" />
           <path d="m4.5 4.5 15 15" />
+        </>
+      );
+    case 'flame':
+      return (
+        <>
+          <path d="M12 3c2 3 5 5 5 9a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 2 0 2-3 1-5z" />
+          <path d="M12 13c1 1 2 2 2 4a2 2 0 0 1-4 0c0-1 1-2 2-4z" />
+        </>
+      );
+    case 'trendUp':
+      return (
+        <>
+          <path d="M4 17 10 11l4 4 6-7" />
+          <path d="M15 8h5v5" />
+        </>
+      );
+    case 'trendDown':
+      return (
+        <>
+          <path d="M4 7l6 6 4-4 6 7" />
+          <path d="M15 16h5v-5" />
         </>
       );
     default:

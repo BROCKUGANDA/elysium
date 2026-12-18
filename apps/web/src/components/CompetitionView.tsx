@@ -11,7 +11,7 @@ import type { TransactionPlan } from '@elysium/shared';
 import type { PublicCompetitionSummary, RewardItem, SettlementView, SnapshotsResponse } from '@/lib/types';
 import { formatBaseUnits, formatDateTime, formatPct, pnlToneClass, relativeTime, shortAddress, statusLabel } from '@/lib/format';
 import { Badge, EmptyState, ErrorBanner, Panel, SectionHeader, Skeleton, StatusBadge } from './ui';
-import { Glyph } from './glyphs/Glyph';
+import { Glyph, type GlyphName } from './glyphs/Glyph';
 import { PageTransition } from './motion';
 import { PerformanceChart, type ChartSeries } from './PerformanceChart';
 import { EvidenceVerifier } from './EvidenceVerifier';
@@ -28,7 +28,13 @@ const TABS: Array<{ key: TabKey; label: string }> = [
 ];
 
 const SERIES_COLORS = ['#D7AD61', '#45C69A', '#B7C1CB', '#E56E65'];
-const REACTIONS = ['🔥', '⚔️', '👑', '📉', '📈'];
+const REACTIONS: Array<{ emoji: string; glyph: GlyphName; label: string }> = [
+  { emoji: '🔥', glyph: 'flame', label: 'Hot' },
+  { emoji: '⚔️', glyph: 'duel', label: 'Duel' },
+  { emoji: '👑', glyph: 'champion', label: 'Champion' },
+  { emoji: '📉', glyph: 'trendDown', label: 'Down' },
+  { emoji: '📈', glyph: 'trendUp', label: 'Up' },
+];
 
 interface MessageItem {
   id: string;
@@ -541,11 +547,11 @@ export function CompetitionView({ id, spectator = false, initialTab }: { id: str
             <Panel className="p-5">
               <SectionHeader eyebrow="Spectator dome" title="Arena room" sub="Public commentary only. Private positions and trades stay hidden unless a trader opts in." />
               <div className="flex flex-wrap gap-2">
-                {REACTIONS.map((emoji) => {
+                {REACTIONS.map(({ emoji, glyph, label }) => {
                   const count = reactions.find((r) => r.emoji === emoji)?.count ?? 0;
                   return (
-                    <button key={emoji} type="button" className="chip chip-gold !normal-case hover:border-gold" onClick={() => (sessionUser ? void react(emoji) : notify('Connect a wallet to react', 'info'))} disabled={actionBusy === `react:${emoji}`}>
-                      {emoji} <span className="font-mono">{count}</span>
+                    <button key={emoji} type="button" aria-label={`React: ${label}`} title={label} className="chip chip-gold !normal-case hover:border-gold" onClick={() => (sessionUser ? void react(emoji) : notify('Connect a wallet to react', 'info'))} disabled={actionBusy === `react:${emoji}`}>
+                      <Glyph name={glyph} size={13} /> <span className="font-mono">{count}</span>
                     </button>
                   );
                 })}

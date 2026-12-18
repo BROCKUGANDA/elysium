@@ -31,6 +31,9 @@ export interface AppConfig {
   coingeckoApiKey: string | null;
   sessionSecret: string;
   csrfSecret: string;
+  resendApiKey: string;
+  emailFrom: string;
+  emailReplyTo: string | null;
   attestorPrivateKey: string | null;
   attestorAddresses: string[];
   deployerPrivateKey: string | null;
@@ -179,6 +182,9 @@ export function loadConfig(): AppConfig {
     coingeckoApiKey: env('COINGECKO_API_KEY') || null,
     sessionSecret: env('SESSION_SECRET', ''),
     csrfSecret: env('CSRF_SECRET', ''),
+    resendApiKey: env('RESEND_API_KEY'),
+    emailFrom: env('EMAIL_FROM', 'ELYSIUM <arena@elysium.aiazimara.com>'),
+    emailReplyTo: env('EMAIL_REPLY_TO') || null,
     attestorPrivateKey: env('ATTESTOR_PRIVATE_KEY') || null,
     attestorAddresses: env('ATTESTOR_ADDRESSES')
       .split(',')

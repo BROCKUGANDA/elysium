@@ -181,7 +181,14 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         try {
           await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${activeChain.id.toString(16)}` }] });
         } catch {
-          throw new Error(`Switch your wallet to ${activeChain.name} (chain ID ${activeChain.id})`);
+          try {
+            await provider.request({
+              method: 'wallet_addEthereumChain',
+              params: [{ chainId: `0x${activeChain.id.toString(16)}`, chainName: activeChain.name, nativeCurrency: activeChain.nativeCurrency, rpcUrls: [RPC_URL] }],
+            });
+          } catch {
+            throw new Error(`Switch your wallet to ${activeChain.name} (chain ID ${activeChain.id})`);
+          }
         }
       }
       const client = createWalletClient({ account: signer, chain: activeChain, transport: custom(provider) });

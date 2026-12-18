@@ -35,6 +35,7 @@ export interface ErrorBody {
   error: { code: string; message: string; details?: unknown };
 }
 
+const UNIQUE_VIOLATION = /duplicate key value violates unique constraint/i;
 const DATABASE_FAILURE = /^Failed query:|ECONNREFUSED|Connection terminated|terminating connection|the database system is (starting up|shutting down)|password authentication failed/i;
 
 @Catch()
@@ -73,7 +74,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       }
     } else if (exception instanceof Error) {
       const msg = exception.message;
-      if (DATABASE_FAILURE.test(msg)) {
+      if (UNIQUE_VIOLATION.test(msg)) {
+        status = HttpStatus.CONFLICT;
+        body = { error: { code: 'CONFLICT', message: 'That value is already in use.' } };
+      } else if (DATABASE_FAILURE.test(msg)) {
         console.error('[api] database failure:', exception);
         status = HttpStatus.SERVICE_UNAVAILABLE;
         body = { error: { code: 'DATABASE_UNAVAILABLE', message: 'The arena database is temporarily unavailable. Retry shortly.' } };

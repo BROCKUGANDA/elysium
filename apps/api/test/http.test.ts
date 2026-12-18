@@ -57,6 +57,13 @@ describe('API HTTP validation and errors', () => {
     expect(body.error.message).not.toContain('competitions');
   });
 
+  it('maps unique violations to a 409 without leaking SQL', () => {
+    const { status, body } = capture(new Error('Failed query: insert into "users" ... duplicate key value violates unique constraint "users_email_unique"'));
+    expect(status).toBe(409);
+    expect(body.error.code).toBe('CONFLICT');
+    expect(body.error.message).not.toContain('users_email_unique');
+  });
+
   it('does not echo unhandled internal error messages', () => {
     const { status, body } = capture(new Error('boom at /srv/app.ts'));
     expect(status).toBe(500);

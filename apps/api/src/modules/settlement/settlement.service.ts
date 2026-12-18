@@ -56,6 +56,7 @@ import {
   type SettlementRecordRow,
 } from '../../db/schema.js';
 import { ElysiumHttpException } from '../../common/http.js';
+import { emailNotification } from '../../common/email.js';
 import { emitEvent } from '../../common/outbox.js';
 import { ChainTimeService } from '../../common/chain-time.service.js';
 import { createChainClients, readContractValue, readDuel, sendContractTx, type ChainClients, type OnchainDuel } from '../../common/chain.js';
@@ -928,13 +929,16 @@ export class SettlementService {
             updatedAt: now,
           })
           .where(eq(traderProfiles.userId, userId));
+        const notificationTitle = won ? 'Victory in the arena' : 'Duel finalized';
+        const notificationBody = won ? `You won "${comp.title}". Rating ${before.toFixed(0)} → ${after.toFixed(0)}.` : `"${comp.title}" has been finalized. Rating ${before.toFixed(0)} → ${after.toFixed(0)}.`;
         await db.insert(notifications).values({
           userId,
           type: 'RESULT_FINALIZED',
-          title: won ? 'Victory in the arena' : 'Duel finalized',
-          body: won ? `You won "${comp.title}". Rating ${before.toFixed(0)} → ${after.toFixed(0)}.` : `"${comp.title}" has been finalized. Rating ${before.toFixed(0)} → ${after.toFixed(0)}.`,
+          title: notificationTitle,
+          body: notificationBody,
           href: `/arena/${competitionId}`,
         });
+        void emailNotification(userId, { type: 'RESULT_FINALIZED', title: notificationTitle, body: notificationBody, href: `/arena/${competitionId}` });
         await emitEvent({
           type: 'ReputationUpdated',
           aggregateType: 'user',
@@ -959,6 +963,7 @@ export class SettlementService {
       body: `"${comp.title}" is finalized. Evidence and settlement are available.`,
       href: `/arena/${competitionId}`,
     });
+    void emailNotification(comp.organizerId, { type: 'RESULT_FINALIZED', title: 'Competition finalized', body: `"${comp.title}" is finalized. Evidence and settlement are available.`, href: `/arena/${competitionId}` });
     await emitEvent({
       type: 'ResultFinalized',
       aggregateType: 'competition',
