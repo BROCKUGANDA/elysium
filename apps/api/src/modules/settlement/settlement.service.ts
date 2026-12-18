@@ -227,6 +227,7 @@ export class SettlementService {
   ): Promise<void> {
     const db = getDb();
     const endedMs = Date.parse(comp.endedAt);
+    // Fills/positions/funding are normalized to ELYSIUM symbols at ingestion (packages/chain hypercore provider).
     const allowed = new Set(ruleset.allowedAssets);
     for (const participant of participants) {
       if (participant.status === 'PENDING' || participant.status === 'WITHDRAWN') continue;

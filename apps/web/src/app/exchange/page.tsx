@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api, apiErrorMessage } from '@/lib/api';
 import { Badge, ErrorBanner, PageHeader, Panel, SectionHeader, Skeleton } from '@/components/ui';
@@ -19,7 +19,7 @@ type Numeric = number | string | null;
 interface AssetRow {
   symbol: string;
   name: string;
-  coinGeckoId: string;
+  coinGeckoId: string | null;
   priceUsd: Numeric;
   marketCapUsd: Numeric;
   volume24hUsd: Numeric;
@@ -119,6 +119,7 @@ export default function ExchangePage() {
   const [globalCtx, setGlobalCtx] = useState<CoinGeckoGlobalResponse | null>(null);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [trending, setTrending] = useState<CoinGeckoTrendingResponse | null>(null);
+  const [view, setView] = useState<'crypto' | 'stocks'>('crypto');
   const [selected, setSelected] = useState('BTC');
   const [duration, setDuration] = useState(900);
   const [intel, setIntel] = useState<CoinGeckoAssetIntelligence | null>(null);
@@ -197,6 +198,12 @@ export default function ExchangePage() {
         sub="CoinGecko supplies liquidity, volatility and asset metadata. HyperCore books and EL1Read (when the probe verifies the live precompile) supply venue depth and cross-venue consistency. Every eligibility decision is explainable."
         actions={<Link href="/arena/create" className="btn btn-gold">Create duel with these markets</Link>}
       />
+      <div className="mb-6 flex flex-wrap gap-2" role="tablist" aria-label="Market view">
+        <button type="button" role="tab" aria-selected={view === 'crypto'} onClick={() => setView('crypto')} className={view === 'crypto' ? 'btn btn-gold btn-sm' : 'btn btn-ghost btn-sm'}>Crypto</button>
+        <button type="button" role="tab" aria-selected={view === 'stocks'} onClick={() => setView('stocks')} className={view === 'stocks' ? 'btn btn-gold btn-sm' : 'btn btn-ghost btn-sm'}>Stocks &amp; markets (157)</button>
+      </div>
+      {view === 'crypto' ? (
+        <>
       <El1ReadPanel health={health} />
       <GlobalContextPanel ctx={globalCtx} error={globalError} />
       {error ? <ErrorBanner message={error} onRetry={load} /> : null}
@@ -228,7 +235,7 @@ export default function ExchangePage() {
                         <Badge tone={eligible ? 'jade' : 'red'}>{a.eligibility.decision}</Badge>
                       </div>
                       <div className="mt-0.5 text-xs text-muted">
-                        {a.name} · {a.coinGeckoId}
+                        {a.name} · {a.coinGeckoId ?? 'HyperCore'}
                         {a.marketCapRank !== undefined && a.marketCapRank !== null ? ` · rank #${a.marketCapRank}` : ''}
                       </div>
                     </div>
@@ -290,6 +297,10 @@ export default function ExchangePage() {
       />
 
       <TrendingPanel data={trending} onInspect={inspectAsset} />
+        </>
+      ) : (
+        <StocksSection duration={duration} onDuration={setDuration} />
+      )}
     </PageTransition>
   );
 }
@@ -595,5 +606,196 @@ function El1ReadPanel({ health }: { health: HealthItem[] | null }) {
         </div>
       ) : null}
     </Panel>
+  );
+}
+
+interface StockRow {
+  symbol: string;
+  name: string;
+  hyperCoreCoin: string;
+  dex: string;
+  priceUsd: string | null;
+  prevDayPx: string | null;
+  priceChange24hPct: string | null;
+  volume24hUsd: string | null;
+  funding: string | null;
+  openInterest: string | null;
+  source: string;
+  fetchedAt: string;
+}
+
+interface StockDetail {
+  symbol: string;
+  name: string;
+  hyperCoreCoin: string;
+  dex: string;
+  context: { markPx: string | null; oraclePx: string | null; midPx: string | null; funding: string | null; openInterest: string | null; dayNtlVlm: string | null; prevDayPx: string | null } | null;
+  referenceBook: { source: string; midPrice: string | null; depthWithin50bpsUsd: string | null; slippageBpsFor10k: string | null; ageMs: number | null; status: string; reason?: string };
+  venueBook: { source: string; midPrice: string | null; ageMs: number | null; status: string; reason?: string };
+  candles: Array<{ timestamp: string; open: string; high: string; low: string; close: string; volume: string }>;
+  annualizedVolatilityPct: string | null;
+  durationContext: { durationSeconds: number; annualizedVolatilityPct: string | null; expectedMovePct: string | null };
+  eligibility: { decision: string; reasons: string[]; explanations: string[]; venueDeviationPct: string | null };
+  fetchedAt: string;
+}
+
+function StocksSection({ duration, onDuration }: { duration: number; onDuration: (seconds: number) => void }) {
+  const [rows, setRows] = useState<StockRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<string | null>(null);
+  const [detail, setDetail] = useState<StockDetail | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [nonce, setNonce] = useState(0);
+
+  const load = useCallback(() => {
+    setError(null);
+    api<StockRow[]>('/api/v1/markets/stocks')
+      .then((data) => setRows(data))
+      .catch((e: unknown) => setError(apiErrorMessage(e)));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!selected) return;
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetailError(null);
+    api<StockDetail>(`/api/v1/markets/stocks/${selected}?durationSeconds=${duration}&stakeBaseUnits=0`)
+      .then((res) => { if (!cancelled) setDetail(res); })
+      .catch((e: unknown) => { if (!cancelled) { setDetail(null); setDetailError(apiErrorMessage(e)); } })
+      .finally(() => { if (!cancelled) setDetailLoading(false); });
+    return () => { cancelled = true; };
+  }, [selected, duration, nonce]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toUpperCase();
+    return (rows ?? []).filter((row) => row.symbol.includes(q));
+  }, [rows, query]);
+
+  const durationLabel = DURATIONS.find((option) => option.seconds === duration)?.label ?? `${duration}s`;
+
+  return (
+    <section aria-live="polite">
+      <SectionHeader
+        eyebrow="HyperCore · xyz dex"
+        title="Stocks, indices & commodities"
+        sub="157 HIP-3 perpetual markets priced from HyperCore. No CoinGecko market exists for them: price, candles and eligibility come from the documented HyperCore Info endpoints."
+        action={
+          <div className="flex flex-wrap gap-2">
+            <input className="field !w-56" placeholder="Search market…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search stock markets" />
+            <button type="button" className="btn btn-ghost btn-sm" onClick={load}>Refresh</button>
+          </div>
+        }
+      />
+      {error ? <ErrorBanner message={error} onRetry={load} /> : null}
+      {rows === null && !error ? <Skeleton className="h-80 w-full" /> : null}
+      {rows !== null ? (
+        <Panel className="overflow-hidden p-0">
+          <div className="max-h-[28rem] overflow-auto">
+            <table className="w-full min-w-[760px] text-left text-xs">
+              <thead className="sticky top-0 z-10 bg-basalt/95 text-[10px] uppercase tracking-[0.12em] text-muted">
+                <tr>
+                  <th className="px-4 py-2.5 font-semibold">Market</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Price</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">24h</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">24h volume</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Funding</th>
+                  <th className="px-4 py-2.5 text-right font-semibold">Open interest</th>
+                  <th className="px-4 py-2.5 text-right font-semibold"> </th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((row) => (
+                  <tr key={row.symbol} className={`border-t border-[var(--border)] transition ${selected === row.symbol ? 'bg-gold/[0.06]' : ''}`}>
+                    <td className="px-4 py-2.5">
+                      <div className="font-mono text-sm text-ink">{row.symbol}</div>
+                      <div className="text-[10px] text-muted">{row.hyperCoreCoin}</div>
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular text-silver">{formatPrice(row.priceUsd)}</td>
+                    <td className={`px-4 py-2.5 text-right font-mono tabular ${pnlToneClass(row.priceChange24hPct)}`}>{formatPct(row.priceChange24hPct)}</td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular text-silver">{row.volume24hUsd === null ? '—' : formatUsd(row.volume24hUsd)}</td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular text-silver">{row.funding === null ? '—' : `${(Number(row.funding) * 100).toFixed(4)}%`}</td>
+                    <td className="px-4 py-2.5 text-right font-mono tabular text-silver">{row.openInterest === null ? '—' : Number(row.openInterest).toLocaleString()}</td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button type="button" className={`btn btn-sm ${selected === row.symbol ? 'btn-gold' : 'btn-ghost'}`} onClick={() => setSelected(row.symbol)}>{selected === row.symbol ? 'Showing' : 'Inspect'}</button>
+                    </td>
+                  </tr>
+                ))}
+                {filtered.length === 0 ? <tr><td colSpan={7} className="px-4 py-8 text-center text-muted">No market matches “{query}”.</td></tr> : null}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      ) : null}
+
+      {selected ? (
+        <Panel className="mt-5 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <div className="eyebrow mb-1">{detail?.hyperCoreCoin ?? `xyz:${selected}`} · {detail?.dex ?? 'xyz'} dex</div>
+              <h3 className="font-display text-2xl text-ink">{selected}</h3>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone="silver">HIP-3 perp</Badge>
+              {detail ? <StatusBadge status={detail.eligibility.decision} /> : null}
+            </div>
+          </div>
+          <div className="mt-3"><DurationSelector duration={duration} onChange={onDuration} /></div>
+          {detailLoading && !detail ? <Skeleton className="mt-4 h-64 w-full" /> : null}
+          {detailError ? <div className="mt-4"><ErrorBanner message={detailError} onRetry={() => setNonce((n) => n + 1)} /></div> : null}
+          {detail ? (
+            <>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <MiniStat label="Mark" value={formatPrice(detail.context?.markPx ?? null)} />
+                <MiniStat label="Oracle" value={formatPrice(detail.context?.oraclePx ?? null)} />
+                <MiniStat label="Mid" value={formatPrice(detail.context?.midPx ?? null)} />
+                <MiniStat label="24h volume" value={detail.context?.dayNtlVlm ? formatUsd(detail.context.dayNtlVlm) : '—'} />
+                <MiniStat label="Funding" value={detail.context?.funding ? `${(Number(detail.context.funding) * 100).toFixed(4)}%` : '—'} />
+                <MiniStat label="Open interest" value={detail.context?.openInterest ? Number(detail.context.openInterest).toLocaleString() : '—'} />
+                <MiniStat label="30d vol" value={pct(detail.annualizedVolatilityPct)} />
+                <MiniStat label={`1σ · ${durationLabel}`} value={detail.durationContext.expectedMovePct === null ? '—' : `±${Number(detail.durationContext.expectedMovePct).toFixed(3)}%`} />
+              </div>
+              <div className="mt-5 grid gap-4 xl:grid-cols-[1.05fr_0.95fr]">
+                <Panel className="p-4">
+                  <div className="label">30-day HyperCore candles</div>
+                  {detail.candles.length > 0 ? (
+                    <MarketPriceChart
+                      ohlc={detail.candles.map((candle) => ({ timestamp: candle.timestamp, open: candle.open, high: candle.high, low: candle.low, close: candle.close }))}
+                      prices={detail.candles.map((candle) => ({ timestamp: candle.timestamp, priceUsd: candle.close }))}
+                      label={`${selected} · HyperCore daily`}
+                      height={240}
+                    />
+                  ) : <p className="text-xs text-muted">No candles returned for this market.</p>}
+                </Panel>
+                <div className="space-y-3">
+                  <Panel className="p-4">
+                    <div className="label">Books</div>
+                    <StatusRow label={`Reference · ${detail.referenceBook.source}`} value={detail.referenceBook.status} />
+                    <StatusRow label={`Venue · ${detail.venueBook.source}`} value={detail.venueBook.status} />
+                    <StatusRow label="Depth ±50bps" value={detail.referenceBook.depthWithin50bpsUsd === null ? '—' : formatUsd(detail.referenceBook.depthWithin50bpsUsd)} />
+                    <StatusRow label="Slip $10k" value={detail.referenceBook.slippageBpsFor10k === null ? '—' : `${Number(detail.referenceBook.slippageBpsFor10k).toFixed(2)} bps`} />
+                    <StatusRow label="Deviation" value={pct(detail.eligibility.venueDeviationPct)} />
+                  </Panel>
+                  <Panel className="p-4">
+                    <div className="label">Eligibility rationale</div>
+                    {detail.eligibility.explanations.length === 0 ? <p className="text-xs text-muted">All checks passed.</p> : (
+                      <ul className="space-y-1 text-[11px] leading-relaxed text-silver">
+                        {detail.eligibility.explanations.map((line, index) => <li key={index}>• {line}</li>)}
+                      </ul>
+                    )}
+                    <div className="mt-2 text-[10px] text-muted">Evaluated {detail.fetchedAt.slice(11, 19)} UTC · exact thresholds enforced per duel duration and stake.</div>
+                  </Panel>
+                </div>
+              </div>
+            </>
+          ) : null}
+        </Panel>
+      ) : null}
+    </section>
   );
 }

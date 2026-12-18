@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { api, apiErrorMessage } from '@/lib/api';
 import { useWallet } from '@/lib/wallet';
 import { Field, PageHeader, Panel, SectionHeader } from '@/components/ui';
+import { AssetPicker } from '@/components/AssetPicker';
 import { PageTransition } from '@/components/motion';
 
 const FORMATS = [
@@ -20,7 +21,6 @@ const FORMATS = [
   ['SEASON_LEAGUE', 'Seasonal league'],
   ['TEAM_CHAMPIONSHIP', 'Team championship'],
 ];
-const ASSETS = ['BTC', 'ETH', 'SOL'];
 const DURATIONS = [300, 600, 900, 1800, 3600, 14400];
 
 function localInput(ms: number): string {
@@ -144,13 +144,7 @@ export default function CreateTournamentPage() {
             </div>
             <div className="mt-4">
               <span className="label">Eligible markets</span>
-              <div className="flex flex-wrap gap-2">
-                {ASSETS.map((asset) => (
-                  <button key={asset} type="button" onClick={() => toggleAsset(asset)} className={allowedAssets.includes(asset) ? 'btn btn-gold btn-sm' : 'btn btn-ghost btn-sm'} aria-pressed={allowedAssets.includes(asset)}>
-                    {asset}
-                  </button>
-                ))}
-              </div>
+              <AssetPicker selected={allowedAssets} onToggle={toggleAsset} max={3} />
             </div>
           </Panel>
         </div>

@@ -189,7 +189,7 @@ export interface CoinGeckoGlobalData {
 
 export interface CoinGeckoAssetMetrics {
   asset: string;
-  coinGeckoId: string;
+  coinGeckoId: string | null;
   priceUsd: string | null;
   marketCapUsd: string | null;
   volume24hUsd: string | null;
@@ -543,13 +543,17 @@ export class CoinGeckoProvider {
 
   /** Asset metrics used by the eligibility gate (30-day annualized volatility + liquidity). */
   async getAssetMetrics(asset: AssetDefinition): Promise<CoinGeckoAssetMetrics> {
+    if (asset.coinGeckoId === null) {
+      return emptyCoinGeckoMetrics(asset, 'NOT_CONFIGURED', 'No CoinGecko market exists for this asset');
+    }
+    const coinGeckoId = asset.coinGeckoId;
     const [markets, chart] = await Promise.all([
-      this.getMarkets([asset.coinGeckoId]),
-      this.getMarketChart(asset.coinGeckoId, 30),
+      this.getMarkets([coinGeckoId]),
+      this.getMarketChart(coinGeckoId, 30),
     ]);
-    const row = markets.data?.find((candidate) => candidate.id === asset.coinGeckoId);
+    const row = markets.data?.find((candidate) => candidate.id === coinGeckoId);
     if (!row) {
-      return emptyCoinGeckoMetrics(asset, 'UNAVAILABLE', markets.reason ?? `CoinGecko asset not found: ${asset.coinGeckoId}`);
+      return emptyCoinGeckoMetrics(asset, 'UNAVAILABLE', markets.reason ?? `CoinGecko asset not found: ${coinGeckoId}`);
     }
 
     const closes = (chart.data?.prices ?? []).map((point) => point[1]);

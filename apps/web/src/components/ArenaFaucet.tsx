@@ -4,9 +4,10 @@ import { Badge, Panel } from '@/components/ui';
 import { Glyph } from '@/components/glyphs/Glyph';
 import { useStakeTokenFaucet } from '@/lib/faucet';
 import { formatBaseUnits, shortAddress } from '@/lib/format';
+import { useAssetUniverse } from '@/lib/useAssetUniverse';
 import { useWallet } from '@/lib/wallet';
 
-const MARKETS = [
+const FALLBACK_CRYPTO = [
   { symbol: 'BTC', name: 'Bitcoin' },
   { symbol: 'ETH', name: 'Ethereum' },
   { symbol: 'SOL', name: 'Solana' },
@@ -22,7 +23,11 @@ const GAS_FAUCET_URL = 'https://elysium.kinetiq.xyz/testnet-faucet';
 export function ArenaFaucet() {
   const { sessionUser, address, systemConfig } = useWallet();
   const { balance, busy, error, available, claim, refresh } = useStakeTokenFaucet();
+  const { assets, error: universeError } = useAssetUniverse();
   const connected = Boolean(sessionUser && address);
+  const cryptoMarkets = (assets ?? []).filter((asset) => asset.assetClass === 'CRYPTO');
+  const stockMarkets = (assets ?? []).filter((asset) => asset.assetClass === 'STOCK');
+  const cryptoChips = cryptoMarkets.length > 0 ? cryptoMarkets : FALLBACK_CRYPTO;
 
   return (
     <Panel gold className="mb-6 p-5 md:p-6">
@@ -70,14 +75,25 @@ export function ArenaFaucet() {
             <span className="label !mb-0">Trading markets · HyperCore</span>
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
-            {MARKETS.map((market) => (
+            {cryptoChips.map((market) => (
               <span key={market.symbol} className="chip chip-gold">
                 <span className="font-mono">{market.symbol}</span> · {market.name}
               </span>
             ))}
           </div>
+          {stockMarkets.length > 0 ? (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-[11px] text-silver">Stocks &amp; markets · {stockMarkets.length}</summary>
+              <div className="mt-2 flex max-h-40 flex-wrap gap-1.5 overflow-y-auto pr-1">
+                {stockMarkets.map((market) => (
+                  <span key={market.symbol} className="chip" title={market.hyperCoreCoin}>{market.symbol}</span>
+                ))}
+              </div>
+            </details>
+          ) : null}
+          {universeError ? <p className="mt-2 text-[10px] text-muted">Market list unavailable.</p> : null}
           <p className="mt-3 text-[11px] leading-relaxed text-muted">
-            BTC, ETH and SOL are perpetual markets traded on your linked HyperCore account, not tokens the arena holds - there is no per-asset token to mint. Fund the account with testnet USDC margin and trade them there.
+            BTC, ETH and SOL are perpetual markets on HyperCore; stock, index and commodity markets on the xyz dex trade the same way. Every market shares one HyperCore USDC margin account - there is no per-asset token to mint.
           </p>
           <div className="mt-3 grid gap-2">
             <a className="btn btn-ghost btn-sm justify-between" href={HYPERCORE_FAUCET_URL} target="_blank" rel="noreferrer">

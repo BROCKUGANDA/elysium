@@ -1,3 +1,4 @@
+import type { AssetClass } from './assets.js';
 import type { IntegrationStatus, VenueDataSource } from './enums.js';
 
 export type EligibilityReason =
@@ -47,6 +48,63 @@ export interface DurationVolatilityContext {
   annualizedVolatilityPct: string | null;
   /** One standard deviation expected move over the competition duration, derived from the 30-day annualized volatility. */
   expectedMovePct: string | null;
+}
+
+export interface AssetUniverseEntry {
+  symbol: string;
+  name: string;
+  assetClass: AssetClass;
+  hyperCoreCoin: string;
+  dex: string | null;
+}
+
+export interface StockMarketContext {
+  markPx: string | null;
+  oraclePx: string | null;
+  midPx: string | null;
+  funding: string | null;
+  openInterest: string | null;
+  dayNtlVlm: string | null;
+  prevDayPx: string | null;
+}
+
+export interface StockMarketRow {
+  symbol: string;
+  name: string;
+  hyperCoreCoin: string;
+  dex: string;
+  priceUsd: string | null;
+  prevDayPx: string | null;
+  priceChange24hPct: string | null;
+  volume24hUsd: string | null;
+  funding: string | null;
+  openInterest: string | null;
+  source: 'HYPERLIQUID_MAINNET_INFO';
+  fetchedAt: string;
+}
+
+export interface StockCandle {
+  timestamp: string;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume: string;
+}
+
+export interface StockMarketDetail {
+  symbol: string;
+  name: string;
+  hyperCoreCoin: string;
+  dex: string;
+  context: StockMarketContext | null;
+  referenceBook: OrderBookInput;
+  venueBook: OrderBookInput;
+  candles: StockCandle[];
+  annualizedVolatilityPct: string | null;
+  durationContext: DurationVolatilityContext;
+  eligibility: MarketEligibilityEvaluation;
+  fetchedAt: string;
 }
 
 export interface MarketEligibilityEvaluation {

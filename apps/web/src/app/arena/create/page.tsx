@@ -8,6 +8,7 @@ import { useWallet } from '@/lib/wallet';
 import type { MarketEligibilityEvaluation, TransactionPlan } from '@elysium/shared';
 import { formatBaseUnits, formatDuration, statusLabel } from '@/lib/format';
 import { Badge, ErrorBanner, Field, PageHeader, Panel, SectionHeader } from '@/components/ui';
+import { AssetPicker } from '@/components/AssetPicker';
 import { Glyph } from '@/components/glyphs/Glyph';
 import { PageTransition } from '@/components/motion';
 
@@ -24,7 +25,6 @@ const STAKES = [
   { baseUnits: '50000000', label: '50 tUSDC' },
   { baseUnits: '100000000', label: '100 tUSDC' },
 ];
-const ASSET_CHOICES = ['BTC', 'ETH', 'SOL'];
 const SCORING_MODES = [
   { key: 'PURE_PNL', label: 'Pure PnL', desc: 'Highest verified net percentage return wins.' },
   { key: 'RISK_ADJUSTED', label: 'Risk-adjusted', desc: 'Net return divided by max(1, max drawdown %) — rewards cleaner returns.' },
@@ -206,44 +206,48 @@ export default function CreateDuelPage() {
           </Panel>
 
           <Panel className="p-6">
-            <SectionHeader eyebrow="02 · Markets" title="Choose eligible markets" sub="Markets are gated by CoinGecko quality filters, HyperCore mainnet liquidity and venue freshness. Excluded markets cannot be selected." />
-            <div className="grid gap-3 md:grid-cols-3">
-              {ASSET_CHOICES.map((asset) => {
-                const state = eligibility[asset];
-                const selected = selectedAssets.includes(asset);
-                const excluded = state && state !== 'loading' && state !== 'error' && state.decision === 'EXCLUDED';
-                return (
-                  <button
-                    key={asset}
-                    type="button"
-                    onClick={() => toggleAsset(asset)}
-                    className={`rounded-xl border p-4 text-left transition ${selected ? 'border-gold/70 bg-gold/[0.07]' : 'border-[var(--border)] bg-obsidian/30 hover:border-gold/30'} ${excluded ? 'opacity-70' : ''}`}
-                    aria-pressed={selected}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-xl text-ink">{asset}</span>
-                      {state === 'loading' || state === undefined ? <Badge tone="muted">Checking…</Badge> : state === 'error' ? <Badge tone="red">Unavailable</Badge> : <Badge tone={state.decision === 'ELIGIBLE' ? 'jade' : 'red'}>{state.decision}</Badge>}
-                    </div>
-                    {state && state !== 'loading' && state !== 'error' ? (
-                      <div className="mt-2 space-y-1 text-[11px] leading-relaxed text-muted">
-                        {state.decision === 'ELIGIBLE' ? (
-                          <>
-                            <div>Vol {state.coingecko.annualizedVolatilityPct ? `${Number(state.coingecko.annualizedVolatilityPct).toFixed(1)}%` : '—'} · 24h vol {state.coingecko.volume24hUsd ? `$${(Number(state.coingecko.volume24hUsd) / 1_000_000).toFixed(0)}M` : '—'}</div>
-                            <div>1σ move over {durationLabel}: <span className="font-mono text-silver">±{state.durationContext.expectedMovePct ? Number(state.durationContext.expectedMovePct).toFixed(3) : '—'}%</span></div>
-                            <div className="font-mono text-[10px] text-silver/80">Ref: {state.referenceBook.source}</div>
-                            <div className="font-mono text-[10px] text-silver/80">Venue: {state.venueBook.source}</div>
-                          </>
-                        ) : (
-                          state.explanations.slice(0, 2).map((reason) => <div key={reason} className="text-vermilion/90">{reason}</div>)
-                        )}
+            <SectionHeader eyebrow="02 · Markets" title="Choose eligible markets" sub="Crypto markets are gated by CoinGecko quality filters, HyperCore mainnet liquidity and venue freshness; stock, index and commodity markets by HyperCore books and candles. Excluded markets cannot be selected." />
+            <AssetPicker
+              selected={selectedAssets}
+              onToggle={toggleAsset}
+              max={3}
+              statusFor={(symbol) => {
+                const state = eligibility[symbol];
+                if (state === undefined) return 'IDLE';
+                if (state === 'loading') return 'CHECKING';
+                if (state === 'error') return 'ERROR';
+                return state.decision;
+              }}
+            />
+            {selectedAssets.length > 0 ? (
+              <div className="mt-4 grid gap-3 md:grid-cols-3">
+                {selectedAssets.map((asset) => {
+                  const state = eligibility[asset];
+                  return (
+                    <div key={asset} className="rounded-xl border border-[var(--border)] bg-obsidian/30 p-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-xl text-ink">{asset}</span>
+                        {state === 'loading' || state === undefined ? <Badge tone="muted">Checking…</Badge> : state === 'error' ? <Badge tone="red">Unavailable</Badge> : <Badge tone={state.decision === 'ELIGIBLE' ? 'jade' : 'red'}>{state.decision}</Badge>}
                       </div>
-                    ) : state === undefined ? (
-                      <div className="mt-2 text-[11px] text-muted">Select to evaluate this market.</div>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
+                      {state && state !== 'loading' && state !== 'error' ? (
+                        <div className="mt-2 space-y-1 text-[11px] leading-relaxed text-muted">
+                          {state.decision === 'ELIGIBLE' ? (
+                            <>
+                              <div>Vol {state.coingecko.annualizedVolatilityPct ? `${Number(state.coingecko.annualizedVolatilityPct).toFixed(1)}%` : '—'} · 24h vol {state.coingecko.volume24hUsd ? `$${(Number(state.coingecko.volume24hUsd) / 1_000_000).toFixed(0)}M` : '—'}</div>
+                              <div>1σ move over {durationLabel}: <span className="font-mono text-silver">±{state.durationContext.expectedMovePct ? Number(state.durationContext.expectedMovePct).toFixed(3) : '—'}%</span></div>
+                              <div className="font-mono text-[10px] text-silver/80">Ref: {state.referenceBook.source}</div>
+                              <div className="font-mono text-[10px] text-silver/80">Venue: {state.venueBook.source}</div>
+                            </>
+                          ) : (
+                            state.explanations.slice(0, 2).map((reason) => <div key={reason} className="text-vermilion/90">{reason}</div>)
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : null}
           </Panel>
 
           <Panel className="p-6">

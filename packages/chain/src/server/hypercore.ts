@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { assetSymbolForHyperCoreCoin } from '@elysium/shared';
 import type { L2Book } from '../market.js';
 
 export interface HyperCorePosition {
@@ -54,6 +55,19 @@ export interface HyperCoreAssetContext {
   funding: string | null;
   openInterest: string | null;
   dayNtlVlm: string | null;
+  prevDayPx: string | null;
+}
+
+export interface HyperCoreCandle {
+  coin: string;
+  interval: string;
+  openTimeMs: number;
+  closeTimeMs: number;
+  open: string;
+  high: string;
+  low: string;
+  close: string;
+  volume: string;
 }
 
 const LevelSchema = z.object({ px: z.string(), sz: z.string(), n: z.number().optional() }).passthrough();
@@ -124,6 +138,8 @@ const MetaAndCtxSchema = z.tuple([
   z.array(z.record(z.string(), z.unknown())),
 ]);
 
+const CandleSchema = z.object({ t: z.number(), T: z.number(), s: z.string(), i: z.string(), o: z.string(), c: z.string(), h: z.string(), l: z.string(), v: z.string(), n: z.number().optional() });
+
 type JsonObject = Record<string, unknown>;
 const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
@@ -158,27 +174,49 @@ export class HyperCoreInfoProvider {
     throw new Error(`HyperCore request failed: ${errorMessage(lastError)}`);
   }
 
-  async getAssetContext(coin: string): Promise<HyperCoreAssetContext | null> {
-    const raw = await this.post({ type: 'metaAndAssetCtxs' });
+  /** Contexts for every market on a dex (all markets when `dex` is omitted). */
+  async getAssetContexts(dex?: string | null): Promise<Map<string, HyperCoreAssetContext>> {
+    const raw = await this.post(dex ? { type: 'metaAndAssetCtxs', dex } : { type: 'metaAndAssetCtxs' });
     const parsed = MetaAndCtxSchema.safeParse(raw);
     if (!parsed.success) throw new Error('Unexpected metaAndAssetCtxs payload');
     const [meta, ctxs] = parsed.data;
-    const index = meta.universe.findIndex((u) => u.name === coin);
-    if (index < 0) return null;
-    const ctx = ctxs[index] ?? {};
-    const str = (key: string): string | null => {
+    const str = (ctx: Record<string, unknown>, key: string): string | null => {
       const value = ctx[key];
       return typeof value === 'string' ? value : null;
     };
-    return {
-      coin,
-      markPx: str('markPx'),
-      oraclePx: str('oraclePx'),
-      midPx: str('midPx'),
-      funding: str('funding'),
-      openInterest: str('openInterest'),
-      dayNtlVlm: str('dayNtlVlm'),
-    };
+    const out = new Map<string, HyperCoreAssetContext>();
+    meta.universe.forEach((market, index) => {
+      const ctx = ctxs[index] ?? {};
+      out.set(market.name, {
+        coin: market.name,
+        markPx: str(ctx, 'markPx'),
+        oraclePx: str(ctx, 'oraclePx'),
+        midPx: str(ctx, 'midPx'),
+        funding: str(ctx, 'funding'),
+        openInterest: str(ctx, 'openInterest'),
+        dayNtlVlm: str(ctx, 'dayNtlVlm'),
+        prevDayPx: str(ctx, 'prevDayPx'),
+      });
+    });
+    return out;
+  }
+
+  async getAssetContext(coin: string, dex?: string | null): Promise<HyperCoreAssetContext | null> {
+    return (await this.getAssetContexts(dex)).get(coin) ?? null;
+  }
+
+  /** Daily/hourly candles for a market (HIP-3 coins use the full `xyz:AAPL` name). */
+  async getCandles(coin: string, interval: '1h' | '1d', startTime: number, endTime: number): Promise<HyperCoreCandle[]> {
+    const raw = await this.post({ type: 'candleSnapshot', req: { coin, interval, startTime, endTime } });
+    if (!Array.isArray(raw)) throw new Error(`Unexpected candleSnapshot payload for ${coin}`);
+    const candles: HyperCoreCandle[] = [];
+    for (const item of raw) {
+      const parsed = CandleSchema.safeParse(item);
+      if (!parsed.success) continue;
+      const c = parsed.data;
+      candles.push({ coin: c.s, interval: c.i, openTimeMs: c.t, closeTimeMs: c.T, open: c.o, high: c.h, low: c.l, close: c.c, volume: c.v });
+    }
+    return candles.sort((a, b) => a.openTimeMs - b.openTimeMs);
   }
 
   async getL2Book(coin: string): Promise<L2Book> {
@@ -192,8 +230,8 @@ export class HyperCoreInfoProvider {
     };
   }
 
-  async getAllMids(): Promise<Record<string, string>> {
-    const raw = await this.post({ type: 'allMids' });
+  async getAllMids(dex?: string | null): Promise<Record<string, string>> {
+    const raw = await this.post(dex ? { type: 'allMids', dex } : { type: 'allMids' });
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Error('Unexpected allMids payload');
     const out: Record<string, string> = {};
     for (const [key, value] of Object.entries(raw)) {
@@ -209,7 +247,7 @@ export class HyperCoreInfoProvider {
     const data = parsed.data;
     const timeMs = data.time ?? null;
     const positions: HyperCorePosition[] = data.assetPositions.map(({ position }) => ({
-      asset: position.coin,
+      asset: assetSymbolForHyperCoreCoin(position.coin) ?? position.coin,
       size: position.szi,
       entryPx: position.entryPx ?? null,
       notionalUsd: position.positionValue,
@@ -243,7 +281,7 @@ export class HyperCoreInfoProvider {
         providerEventId: eventId,
         time: new Date(f.time).toISOString(),
         timeMs: f.time,
-        asset: f.coin,
+        asset: assetSymbolForHyperCoreCoin(f.coin) ?? f.coin,
         side,
         px: f.px,
         sz: f.sz,
@@ -271,7 +309,7 @@ export class HyperCoreInfoProvider {
         providerEventId: eventId,
         time: new Date(item.time).toISOString(),
         timeMs: item.time,
-        asset: item.delta.coin,
+        asset: assetSymbolForHyperCoreCoin(item.delta.coin) ?? item.delta.coin,
         amountUsd: item.delta.usdc,
         raw: item as unknown as JsonObject,
       };

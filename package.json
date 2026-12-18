@@ -31,6 +31,7 @@
     "dev:api": "pnpm --filter @elysium/api dev",
     "dev:worker": "pnpm --filter @elysium/worker dev",
     "rpc:check": "tsx scripts/check-rpc.ts",
+    "api:audit": "tsx scripts/api-audit.ts",
     "e2e:testnet": "tsx scripts/e2e-testnet.ts",
     "claim:testnet": "tsx scripts/claim-testnet.ts",
     "smoke:testnet": "tsx scripts/testnet-smoke.ts",

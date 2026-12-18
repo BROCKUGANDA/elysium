@@ -35,6 +35,8 @@ export interface ErrorBody {
   error: { code: string; message: string; details?: unknown };
 }
 
+const DATABASE_FAILURE = /^Failed query:|ECONNREFUSED|Connection terminated|terminating connection|the database system is (starting up|shutting down)|password authentication failed/i;
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -71,11 +73,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       }
     } else if (exception instanceof Error) {
       const msg = exception.message;
-      if (/ECONNREFUSED|fetch failed|HTTP 5\d\d|timeout/i.test(msg)) {
+      if (DATABASE_FAILURE.test(msg)) {
+        console.error('[api] database failure:', exception);
+        status = HttpStatus.SERVICE_UNAVAILABLE;
+        body = { error: { code: 'DATABASE_UNAVAILABLE', message: 'The arena database is temporarily unavailable. Retry shortly.' } };
+      } else if (/ECONNREFUSED|fetch failed|HTTP 5\d\d|timeout/i.test(msg)) {
         status = HttpStatus.BAD_GATEWAY;
         body = { error: { code: 'PROVIDER_UNAVAILABLE', message: msg } };
       } else {
-        body = { error: { code: 'INTERNAL_ERROR', message: msg } };
+        console.error('[api] unhandled error:', exception);
+        body = { error: { code: 'INTERNAL_ERROR', message: 'Unexpected server error' } };
       }
     }
     response.status(status).json(body);

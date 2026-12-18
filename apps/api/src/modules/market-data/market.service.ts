@@ -6,6 +6,7 @@ import {
   CoinGeckoProvider,
   El1ReadProvider,
   HyperCoreInfoProvider,
+  annualizedVolatility,
   emptyCoinGeckoMetrics,
 } from '@elysium/chain/server';
 import { computeBookMetrics, type L2Book } from '@elysium/chain';
@@ -19,12 +20,17 @@ import {
   type CoinGeckoGlobalResponse,
   type CoinGeckoInput,
   type CoinGeckoTrendingResponse,
+  type AssetUniverseEntry,
   type DurationVolatilityContext,
   type EligibilityReason,
   type HealthItem,
   type IntegrationStatus,
   type MarketEligibilityEvaluation,
   type OrderBookInput,
+  type StockCandle,
+  type StockMarketContext,
+  type StockMarketDetail,
+  type StockMarketRow,
 } from '@elysium/shared';
 import { ElysiumHttpException } from '../../common/http.js';
 import { loadConfig } from '../../config.js';
@@ -121,6 +127,7 @@ export class MarketService {
   });
   private readonly el1read = new El1ReadProvider(loadConfig().projectRoot);
   private overviewCache: AssetOverviewCache | null = null;
+  private stockOverviewCache: AssetOverviewCache | null = null;
 
   getEl1ReadProbe() {
     return this.el1read.getProbe();
@@ -179,17 +186,21 @@ export class MarketService {
       };
     }
 
+    const isStock = asset.assetClass === 'STOCK';
     const [cgSettled, refSettled, venueSettled] = await Promise.allSettled([
-      this.coingecko.getAssetMetrics(asset),
+      isStock ? Promise.resolve(null) : this.coingecko.getAssetMetrics(asset),
       this.marketProvider.getL2Book(asset.hyperCoreCoin),
       this.evidenceProvider.getL2Book(asset.hyperCoreCoin),
     ]);
 
-    const cgMetrics =
-      cgSettled.status === 'fulfilled'
+    const cgMetrics = isStock
+      ? emptyCoinGeckoMetrics(asset, 'NOT_CONFIGURED', 'Stock market: no CoinGecko market exists')
+      : cgSettled.status === 'fulfilled' && cgSettled.value
         ? cgSettled.value
-        : emptyCoinGeckoMetrics(asset, 'UNAVAILABLE', errorMessage(cgSettled.reason));
-    const coingeckoInput = this.coingecko.toCoinGeckoInput(cgMetrics);
+        : emptyCoinGeckoMetrics(asset, 'UNAVAILABLE', cgSettled.status === 'rejected' ? errorMessage(cgSettled.reason) : 'CoinGecko unavailable');
+    const coingeckoInput = isStock
+      ? emptyCoinGecko(symbol, 'NOT_CONFIGURED', 'Stock market: evaluated on HyperCore books and candles; CoinGecko does not cover it.')
+      : this.coingecko.toCoinGeckoInput(cgMetrics);
 
     const refBook = refSettled.status === 'fulfilled' ? (refSettled.value as L2Book) : null;
     const refMetrics = refBook ? computeBookMetrics(refBook, 10_000) : null;
@@ -232,22 +243,39 @@ export class MarketService {
       }
     };
 
-    if (cgMetrics.status === 'UNAVAILABLE') add('COINGECKO_UNAVAILABLE', cgMetrics.reason);
-    else if (cgMetrics.stale || cgMetrics.ageMs === null || cgMetrics.ageMs > ELIGIBILITY_THRESHOLDS.maxCoinGeckoAgeMs) {
-      add('COINGECKO_STALE', cgMetrics.reason ?? REASON_TEXT.COINGECKO_STALE);
+    if (!isStock) {
+      if (cgMetrics.status === 'UNAVAILABLE') add('COINGECKO_UNAVAILABLE', cgMetrics.reason);
+      else if (cgMetrics.stale || cgMetrics.ageMs === null || cgMetrics.ageMs > ELIGIBILITY_THRESHOLDS.maxCoinGeckoAgeMs) {
+        add('COINGECKO_STALE', cgMetrics.reason ?? REASON_TEXT.COINGECKO_STALE);
+      }
+      const volume = cgMetrics.volume24hUsd !== null ? Number(cgMetrics.volume24hUsd) : null;
+      const mcap = cgMetrics.marketCapUsd !== null ? Number(cgMetrics.marketCapUsd) : null;
+      const vol = cgMetrics.annualizedVolatilityPct !== null ? Number(cgMetrics.annualizedVolatilityPct) : null;
+      if (cgMetrics.status !== 'UNAVAILABLE') {
+        if (volume === null || volume < ELIGIBILITY_THRESHOLDS.min24hVolumeUsd) {
+          add('LOW_VOLUME', `24h volume $${volume?.toLocaleString() ?? 'unknown'} is below $${ELIGIBILITY_THRESHOLDS.min24hVolumeUsd.toLocaleString()}.`);
+        }
+        if (mcap === null || mcap < ELIGIBILITY_THRESHOLDS.minMarketCapUsd) {
+          add('LOW_MARKET_CAP', `Market cap $${mcap?.toLocaleString() ?? 'unknown'} is below $${ELIGIBILITY_THRESHOLDS.minMarketCapUsd.toLocaleString()}.`);
+        }
+        if (vol === null || vol > ELIGIBILITY_THRESHOLDS.maxAnnualizedVolatilityPct) {
+          add('VOLATILITY_TOO_HIGH', `Annualized 30d volatility ${vol?.toFixed(2) ?? 'unknown'}% exceeds ${ELIGIBILITY_THRESHOLDS.maxAnnualizedVolatilityPct}%.`);
+        }
+      }
     }
-    const volume = cgMetrics.volume24hUsd !== null ? Number(cgMetrics.volume24hUsd) : null;
-    const mcap = cgMetrics.marketCapUsd !== null ? Number(cgMetrics.marketCapUsd) : null;
-    const vol = cgMetrics.annualizedVolatilityPct !== null ? Number(cgMetrics.annualizedVolatilityPct) : null;
-    if (cgMetrics.status !== 'UNAVAILABLE') {
-      if (volume === null || volume < ELIGIBILITY_THRESHOLDS.min24hVolumeUsd) {
-        add('LOW_VOLUME', `24h volume $${volume?.toLocaleString() ?? 'unknown'} is below $${ELIGIBILITY_THRESHOLDS.min24hVolumeUsd.toLocaleString()}.`);
-      }
-      if (mcap === null || mcap < ELIGIBILITY_THRESHOLDS.minMarketCapUsd) {
-        add('LOW_MARKET_CAP', `Market cap $${mcap?.toLocaleString() ?? 'unknown'} is below $${ELIGIBILITY_THRESHOLDS.minMarketCapUsd.toLocaleString()}.`);
-      }
-      if (vol === null || vol > ELIGIBILITY_THRESHOLDS.maxAnnualizedVolatilityPct) {
-        add('VOLATILITY_TOO_HIGH', `Annualized 30d volatility ${vol?.toFixed(2) ?? 'unknown'}% exceeds ${ELIGIBILITY_THRESHOLDS.maxAnnualizedVolatilityPct}%.`);
+
+    let stockVol: string | null = null;
+    if (isStock) {
+      try {
+        const candles = await this.marketProvider.getCandles(asset.hyperCoreCoin, '1d', Date.now() - 31 * 86_400_000, Date.now());
+        const closes = candles.map((c) => Number(c.close)).filter((n) => Number.isFinite(n) && n > 0);
+        const stockVolatility = annualizedVolatility(closes);
+        stockVol = stockVolatility === null ? null : stockVolatility.toFixed(6);
+        if (stockVolatility !== null && stockVolatility > ELIGIBILITY_THRESHOLDS.maxAnnualizedVolatilityPct) {
+          add('VOLATILITY_TOO_HIGH', `Annualized 30d volatility ${stockVolatility.toFixed(2)}% exceeds ${ELIGIBILITY_THRESHOLDS.maxAnnualizedVolatilityPct}% (HyperCore daily candles).`);
+        }
+      } catch {
+        stockVol = null;
       }
     }
 
@@ -277,7 +305,11 @@ export class MarketService {
       }
     }
 
-    const durationContext = buildDurationContext(cgMetrics.annualizedVolatilityPct, durationSeconds);
+    if (isStock) {
+      explanations.push('Stock market on the xyz dex: evaluated on HyperCore reference/venue books and 30-day HyperCore candles; CoinGecko metadata does not apply.');
+    }
+
+    const durationContext = buildDurationContext(isStock ? stockVol : cgMetrics.annualizedVolatilityPct, durationSeconds);
     const evaluation: MarketEligibilityEvaluation = {
       asset: symbol,
       decision: reasons.length === 0 ? 'ELIGIBLE' : 'EXCLUDED',
@@ -345,7 +377,7 @@ export class MarketService {
   async assetsOverview(): Promise<unknown[]> {
     if (this.overviewCache && this.overviewCache.expiresAt > Date.now()) return this.overviewCache.value;
     const list = await Promise.all(
-      Object.values(ASSETS).map(async (asset) => {
+      Object.values(ASSETS).filter((asset) => asset.assetClass === 'CRYPTO').map(async (asset) => {
         const [evaluation, metrics] = await Promise.all([
           this.evaluateEligibility(asset.symbol, 900, '0', false),
           this.coingecko.getAssetMetrics(asset),
@@ -386,6 +418,100 @@ export class MarketService {
     );
     this.overviewCache = { expiresAt: Date.now() + 30_000, value: list };
     return list;
+  }
+
+  /** Every market in the ELYSIUM universe with its HyperCore coin mapping. */
+  getAssetUniverse(): AssetUniverseEntry[] {
+    return Object.values(ASSETS).map((asset) => ({
+      symbol: asset.symbol,
+      name: asset.name,
+      assetClass: asset.assetClass,
+      hyperCoreCoin: asset.hyperCoreCoin,
+      dex: asset.dex,
+    }));
+  }
+
+  /** HyperCore-sourced overview of the xyz stock/index/commodity markets (one context read + one mids read). */
+  async stocksOverview(): Promise<StockMarketRow[]> {
+    if (this.stockOverviewCache && this.stockOverviewCache.expiresAt > Date.now()) {
+      return this.stockOverviewCache.value as StockMarketRow[];
+    }
+    const [contexts, mids] = await Promise.all([
+      this.marketProvider.getAssetContexts('xyz'),
+      this.marketProvider.getAllMids('xyz'),
+    ]);
+    const fetchedAt = new Date().toISOString();
+    const rows = Object.values(ASSETS)
+      .filter((asset) => asset.assetClass === 'STOCK')
+      .map((asset): StockMarketRow => {
+        const ctx = contexts.get(asset.hyperCoreCoin) ?? null;
+        const mark = ctx?.markPx !== null && ctx?.markPx !== undefined ? Number(ctx.markPx) : null;
+        const prev = ctx?.prevDayPx !== null && ctx?.prevDayPx !== undefined ? Number(ctx.prevDayPx) : null;
+        return {
+          symbol: asset.symbol,
+          name: asset.name,
+          hyperCoreCoin: asset.hyperCoreCoin,
+          dex: asset.dex ?? 'xyz',
+          priceUsd: mids[asset.hyperCoreCoin] ?? ctx?.midPx ?? ctx?.markPx ?? null,
+          prevDayPx: ctx?.prevDayPx ?? null,
+          priceChange24hPct: mark !== null && prev !== null && prev > 0 ? (((mark - prev) / prev) * 100).toFixed(6) : null,
+          volume24hUsd: ctx?.dayNtlVlm ?? null,
+          funding: ctx?.funding ?? null,
+          openInterest: ctx?.openInterest ?? null,
+          source: 'HYPERLIQUID_MAINNET_INFO',
+          fetchedAt,
+        };
+      });
+    this.stockOverviewCache = { expiresAt: Date.now() + 30_000, value: rows };
+    return rows;
+  }
+
+  /** Context, candles and the eligibility decision for one stock/index/commodity market. */
+  async stockDetail(symbolInput: string, durationSeconds = 900, stakeBaseUnits = '0'): Promise<StockMarketDetail> {
+    const symbol = symbolInput.toUpperCase();
+    const asset = ASSETS[symbol];
+    if (!asset || asset.assetClass !== 'STOCK' || asset.dex === null) {
+      throw new ElysiumHttpException(HttpStatus.NOT_FOUND, 'NOT_FOUND', `Unsupported stock market: ${symbol}`);
+    }
+    const end = Date.now();
+    const [context, candles, eligibility] = await Promise.all([
+      this.marketProvider.getAssetContext(asset.hyperCoreCoin, asset.dex),
+      this.marketProvider.getCandles(asset.hyperCoreCoin, '1d', end - 31 * 86_400_000, end),
+      this.evaluateEligibility(symbol, durationSeconds, stakeBaseUnits, false),
+    ]);
+    const stockCandles: StockCandle[] = candles.map((candle) => ({
+      timestamp: new Date(candle.openTimeMs).toISOString(),
+      open: candle.open,
+      high: candle.high,
+      low: candle.low,
+      close: candle.close,
+      volume: candle.volume,
+    }));
+    const closes = candles.map((candle) => Number(candle.close)).filter((n) => Number.isFinite(n) && n > 0);
+    const volatility = annualizedVolatility(closes);
+    const stockContext: StockMarketContext | null = context === null ? null : {
+      markPx: context.markPx,
+      oraclePx: context.oraclePx,
+      midPx: context.midPx,
+      funding: context.funding,
+      openInterest: context.openInterest,
+      dayNtlVlm: context.dayNtlVlm,
+      prevDayPx: context.prevDayPx,
+    };
+    return {
+      symbol: asset.symbol,
+      name: asset.name,
+      hyperCoreCoin: asset.hyperCoreCoin,
+      dex: asset.dex,
+      context: stockContext,
+      referenceBook: eligibility.referenceBook,
+      venueBook: eligibility.venueBook,
+      candles: stockCandles,
+      annualizedVolatilityPct: volatility === null ? null : volatility.toFixed(6),
+      durationContext: eligibility.durationContext,
+      eligibility,
+      fetchedAt: new Date().toISOString(),
+    };
   }
 
   /** CoinGecko /global — market regime context shown alongside the duel universe. */
@@ -438,6 +564,9 @@ export class MarketService {
     const asset = ASSETS[symbol];
     if (!asset) {
       throw new ElysiumHttpException(HttpStatus.NOT_FOUND, 'NOT_FOUND', `Unsupported asset: ${symbol}`);
+    }
+    if (asset.coinGeckoId === null) {
+      throw new ElysiumHttpException(HttpStatus.NOT_FOUND, 'NOT_FOUND', 'CoinGecko intelligence is not available for stock markets; use /markets/stocks/:symbol');
     }
     const [evaluation, metrics, detail, ohlc, chart] = await Promise.all([
       this.evaluateEligibility(symbol, durationSeconds, stakeBaseUnits, false),

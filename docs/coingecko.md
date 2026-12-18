@@ -34,6 +34,8 @@ Configured tier: **demo** (30 requests/minute, 10,000/month). The key is only se
 | `GET /api/v1/markets/eligibility?asset=BTC&durationSeconds=900&stakeBaseUnits=…` | Existing eligibility record, now including `durationContext.expectedMovePct` |
 | `GET /api/v1/integrations/health` | CoinGecko entry includes `mode`, `tier`, `keyConfigured`, `endpoints` (7) and `endpointStatus` per path |
 
+Stock markets on the `xyz` dex are HyperCore-only: no CoinGecko market exists for them. See [markets.md](markets.md).
+
 ## How the CoinGecko decision is enforced
 
 1. **Create duel** (`/arena/create`) calls `/markets/eligibility` per selected asset and duration. CoinGecko liquidity/volatility failures produce explicit `EligibilityReason`s (`LOW_VOLUME`, `LOW_MARKET_CAP`, `VOLATILITY_TOO_HIGH`, `COINGECKO_STALE`, `COINGECKO_UNAVAILABLE`) and exclude the market. The card now also shows the 1σ expected move over the selected duration.

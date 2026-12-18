@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AllExceptionsFilter, ElysiumHttpException, parseInput } from '../src/common/http.js';
 
@@ -15,7 +15,12 @@ function capture(exception: unknown): { status: number; body: { error: { code: s
       }),
     }),
   } as unknown as Parameters<AllExceptionsFilter['catch']>[1];
-  new AllExceptionsFilter().catch(exception, host);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    new AllExceptionsFilter().catch(exception, host);
+  } finally {
+    consoleError.mockRestore();
+  }
   return { status, body: body as { error: { code: string; message: string; details?: unknown } } };
 }
 
@@ -42,5 +47,20 @@ describe('API HTTP validation and errors', () => {
     expect(status).toBe(409);
     expect(body.error.code).toBe('CONFLICT');
     expect(body.error.message).toBe('Registration is closed');
+  });
+
+  it('hides database errors behind a 503 without leaking SQL', () => {
+    const { status, body } = capture(new Error('Failed query: select "id" from "competitions" where "is_demo" = $1'));
+    expect(status).toBe(503);
+    expect(body.error.code).toBe('DATABASE_UNAVAILABLE');
+    expect(body.error.message).not.toContain('select');
+    expect(body.error.message).not.toContain('competitions');
+  });
+
+  it('does not echo unhandled internal error messages', () => {
+    const { status, body } = capture(new Error('boom at /srv/app.ts'));
+    expect(status).toBe(500);
+    expect(body.error.code).toBe('INTERNAL_ERROR');
+    expect(body.error.message).toBe('Unexpected server error');
   });
 });

@@ -34,6 +34,23 @@ export class MarketController {
     return { data: await this.market.getAssetIntelligence(symbol, input.durationSeconds, input.stakeBaseUnits) };
   }
 
+  @Get('markets/universe')
+  async universe() {
+    return { data: this.market.getAssetUniverse() };
+  }
+
+  @Get('markets/stocks')
+  async stocks() {
+    return { data: await this.market.stocksOverview() };
+  }
+
+  @Get('markets/stocks/:symbol')
+  async stockDetail(@Param() params: unknown, @Query() query: unknown) {
+    const { symbol } = parseInput(AssetIntelligenceParamsSchema, params);
+    const input = parseInput(AssetIntelligenceQuerySchema, query);
+    return { data: await this.market.stockDetail(symbol, input.durationSeconds, input.stakeBaseUnits) };
+  }
+
   @Get('markets/global')
   async globalContext() {
     return { data: await this.market.getGlobalContext() };
